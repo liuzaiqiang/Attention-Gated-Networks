@@ -10,6 +10,7 @@ from utils.visualiser import Visualiser
 from utils.error_logger import ErrorLogger
 
 from models import get_model
+from native_run import claim_training_config
 
 def train(arguments):
 
@@ -17,6 +18,10 @@ def train(arguments):
     json_filename = arguments.config
     network_debug = arguments.debug
 
+    # 新建原生3D分割实验时，将真实生效的配置和保存目录绑定；诊断入口保持原始行为。
+    if not network_debug:
+        json_filename = str(claim_training_config(json_filename))
+        print('[INFO] effective config:', json_filename, flush=True)
     # Load options
     json_opts = json_file_to_pyobj(json_filename)
     train_opts = json_opts.training

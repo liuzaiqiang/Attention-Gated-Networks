@@ -17,3 +17,6 @@ DATA_ROOT=/实际共享数据根 PRETRAINED_DIR=/实际共享预训练根 bash s
 
 ## 独立 GPU 环境
 从已有 Conda base 执行 `bash sh/install_AttentionUNet.sh`。默认后台运行，查看打印的 install.log 与 exitcode。默认环境 AttentionUNet，Python 3.9、torch 1.13.1+cu117、torchvision 0.14.1+cu117。原作者未固定版本，故为 3090Ti 兼容候选，尚未在服务器安装或运行。安装后实际执行小尺寸三维模型前后向；不能代替真实数据验收。已有同名环境时拒绝改动。
+
+## 原生3D训练目录
+直接运行原生 fresh train 的 Python 入口也会调用 claim_training_config，预留或使用尚未启动的预检目录。重复使用同一目录会报错。原生历史 resume 不等价于完整 optimizer checkpoint 恢复。新增后台训练入口 sh/start_train_native_ct.sh，默认因真实数据未验收而拒绝启动；仅在自行完成验收后显式设置 ALLOW_UNVALIDATED_NATIVE_TRAIN=1。该标记不是验收通过证明。Synapse/ColonDB 不适用此脚本。

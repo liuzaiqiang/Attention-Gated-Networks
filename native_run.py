@@ -3,6 +3,7 @@ import argparse
 from datetime import datetime
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 from project_paths import PROJECT_ROOT, resolve_data_path, resolve_pretrained_path
@@ -78,6 +79,31 @@ def prepare(config_path, output_root):
                  "patient_level_overlap_verified": False, "tensor_contents_verified": False}
     (run / "preflight.json").write_text(json.dumps(preflight, indent=2) + "\n", encoding="utf-8")
     return run
+
+
+def claim_training_config(config_path, output_root=None):
+    """新实验使用参数分层目录，已预留配置只允许首次启动，防止覆盖历史权重。"""
+    source = Path(config_path).expanduser().resolve()
+    config = json.loads(source.read_text(encoding="utf-8"))
+    model, training = config["model"], config["training"]
+    # 旧的恢复训练、其他模型或诊断入口不擅自重定向；本函数只管理原生新建分割实验。
+    if not model["isTrain"] or model["continue_train"]:
+        return source
+    if model["type"] != "seg" or model["tensor_dim"] != "3D" or training["arch_type"] != "acdc_sax":
+        return source
+    if source.name == "config.json" and (source.parent / "preflight.json").is_file():
+        run = source.parent
+        expected = (Path(model["checkpoints_dir"]) / model["experiment_name"]).resolve()
+        if expected != run:
+            raise ValueError("Prepared configuration directory does not match checkpoint directory")
+    else:
+        run = prepare(source, output_root or os.environ.get("OUTPUT_ROOT", str(PROJECT_ROOT / "model_pth")))
+    # 不允许一个准备好的目录重复进入训练。即使进程异常退出，也必须显式处理旧记录。
+    if any(run.glob("*.pth")):
+        raise FileExistsError("Checkpoint already exists in " + str(run))
+    with (run / "training.started").open("x", encoding="utf-8") as marker:
+        marker.write(str(os.getpid()) + "\n")
+    return run / "config.json"
 
 
 if __name__ == "__main__":
