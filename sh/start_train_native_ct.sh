@@ -20,12 +20,6 @@ set -u
 export CONDA_BASE CONDA_ENV_PREFIX PYTHONNOUSERSITE=1
 # 使用精确的环境解释器，nohup 子进程继承激活后的环境；不允许误用其他环境的 Python。
 PYTHON_BIN="${CONDA_ENV_PREFIX}/bin/python"
-# 动态榜单：1 启用 TopN，0 仅保存严格刷新验证 Dice 的 best.pth，不额外测试。
-export TOPN_ENABLED="${TOPN_ENABLED:-1}"
-# 动态榜单容量，默认参考 EMCAD Shell 的6；支持任意正整数，满榜后只允许严格超过末位。
-export TOPN_SIZE="${TOPN_SIZE:-6}"
-# 验证 Dice 百分比门槛，原生3D无可靠参考阈值故默认0；84.10 表示84.10%，不是0.841。
-export TOPN_DICE_THRESHOLD="${TOPN_DICE_THRESHOLD:-0}"
 # 原作者配置决定模型结构和超参数；可传独立配置，但不能把 3D 随意改成 2D。
 CONFIG="${CONFIG:-${PROJECT_DIR}/configs/config_unet_ct_multi_att_dsv.json}"
 # 训练 Python 入口将新实验保存到超参数分层目录；绝不覆盖既有 run。
@@ -48,7 +42,7 @@ STATUS_FILE="${LOG_FILE%.log}.exitcode"
 # nohup 包装真实训练进程，日志保留退出码；启动成功不等于训练完成。
 nohup bash -c '
   printf "[INFO] CONFIG=%s\n[INFO] DATA_ROOT=%s\n[INFO] PRETRAINED_DIR=%s\n[INFO] OUTPUT_ROOT=%s\n" "$2" "$DATA_ROOT" "$PRETRAINED_DIR" "$OUTPUT_ROOT"
-  printf "[INFO] CONDA_BASE=%s\n[INFO] CONDA_ENV_PREFIX=%s\n[INFO] TOPN_ENABLED=%s\n[INFO] TOPN_SIZE=%s\n[INFO] TOPN_DICE_THRESHOLD=%s\n" "$CONDA_BASE" "$CONDA_ENV_PREFIX" "$TOPN_ENABLED" "$TOPN_SIZE" "$TOPN_DICE_THRESHOLD"
+  printf "[INFO] CONDA_BASE=%s\n[INFO] CONDA_ENV_PREFIX=%s\n" "$CONDA_BASE" "$CONDA_ENV_PREFIX"
   "$1" -u train_segmentation.py -c "$2"
   rc=$?
   printf "%s\n" "$rc" > "$3"

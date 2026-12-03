@@ -23,5 +23,6 @@ DATA_ROOT=/实际共享数据根 PRETRAINED_DIR=/实际共享预训练根 bash s
 
 预留配置在 preflight.json 中保存 SHA256，修改已预留 config.json 后不能继续使用原目录，须从修改后的独立源配置重新预留。旧预留目录若缺少新哈希亦需重新预留；历史文件不删除。历史注意力可视化脚本已移除作者服务器配置与输出硬编码，但原 debug_ct.json 等配置不在仓库，需明确提供 CONFIG，尚未验证可运行。
 
-## 动态 TopN 和多服务器环境（补充）
-所有现存运行脚本前部设置 CONDA_BASE 与 CONDA_ENV_PREFIX，默认 /home/mlf/anaconda3 及其 envs/AttentionUNet。安装器用 --prefix 创建环境，运行器自动 source 并 activate；不回退系统 Python。运行器可设置 TOPN_ENABLED=1、TOPN_SIZE=6、TOPN_DICE_THRESHOLD=0（百分比）。原生新训练保存目录包含 TopN 配置；已预检配置必须与启动参数一致。启用后验证整卷 Dice 排名，入榜才跑独立 test 全卷四项指标，文件名使用 test Dice 百分比和 HD95；关闭时仅 best.pth。没有额外周期 pth，原生 save_epoch_freq 不再控制保存。不能从旧权重直接恢复 TopN；未验证原生数据或 GPU，不建议正式训练。
+
+## 多服务器环境
+原生训练、预检和安装仍支持 CONDA_BASE 与 CONDA_ENV_PREFIX；原生训练恢复作者 save_epoch_freq 周期保存，不使用 TopN，不在训练期间访问 test。Synapse 专项另见 TOPN_PROTOCOL.md。

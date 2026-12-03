@@ -23,12 +23,6 @@ set -u
 export CONDA_BASE CONDA_ENV_PREFIX PYTHONNOUSERSITE=1
 # 使用精确的环境解释器，nohup 子进程继承激活后的环境；不允许误用其他环境的 Python。
 PYTHON_BIN="${CONDA_ENV_PREFIX}/bin/python"
-# 动态榜单：1 启用 TopN，0 仅保存严格刷新验证 Dice 的 best.pth，不额外测试。
-export TOPN_ENABLED="${TOPN_ENABLED:-1}"
-# 动态榜单容量，默认参考 EMCAD Shell 的6；支持任意正整数，满榜后只允许严格超过末位。
-export TOPN_SIZE="${TOPN_SIZE:-6}"
-# 验证 Dice 百分比门槛，原生3D无可靠参考阈值故默认0；84.10 表示84.10%，不是0.841。
-export TOPN_DICE_THRESHOLD="${TOPN_DICE_THRESHOLD:-0}"
 # 原生三维配置文件，预检不覆盖它；实际配置写入独立实验目录。
 # 原作者配置 JSON 的输入位置，默认选择 multi attention deep supervision 三维变体。训练尺寸、通道、类别、损失、优化器、学习率等均以配置及实际读取它们的 Python 代码为依据。不要通过简单改变 tensor_dim 使该原生网络冒充二维 Attention U-Net；配置预检不会覆盖源文件。
 CONFIG="${CONFIG:-${PROJECT_DIR}/configs/config_unet_ct_multi_att_dsv.json}"
@@ -50,7 +44,7 @@ STATUS_FILE="${LOG_FILE%.log}.exitcode"
 # nohup 忽略挂断信号，stdin 指向 /dev/null，后台进程不依赖 SSH 会话。
 nohup bash -c '
   printf "[INFO] DATA_ROOT=%s\n[INFO] PRETRAINED_DIR=%s\n[INFO] PYTHON_BIN=%s\n[INFO] CONFIG=%s\n[INFO] OUTPUT_ROOT=%s\n" "$DATA_ROOT" "$PRETRAINED_DIR" "$1" "$2" "$3"
-  printf "[INFO] CONDA_BASE=%s\n[INFO] CONDA_ENV_PREFIX=%s\n[INFO] TOPN_ENABLED=%s\n[INFO] TOPN_SIZE=%s\n[INFO] TOPN_DICE_THRESHOLD=%s\n" "$CONDA_BASE" "$CONDA_ENV_PREFIX" "$TOPN_ENABLED" "$TOPN_SIZE" "$TOPN_DICE_THRESHOLD"
+  printf "[INFO] CONDA_BASE=%s\n[INFO] CONDA_ENV_PREFIX=%s\n" "$CONDA_BASE" "$CONDA_ENV_PREFIX"
   "$1" -u native_run.py --config "$2" --output-root "$3"
   rc=$?
   printf "%s\n" "$rc" > "$4"
