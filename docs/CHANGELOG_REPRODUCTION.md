@@ -7,3 +7,6 @@
 - utils/error_logger.py: np.float 改 float。
 - project_paths.py、dataio/loader/__init__.py 和六个 JSON: 共享数据根解析，保留显式绝对路径覆盖。
 未在本地或服务器运行这些修改后的完整工程；未生成任何实验结果。未修改 EMCAD。未完成全部逐行注释和七个启动脚本。
+
+## 后台启动
+sh/prepare_native_ct.sh 改为 nohup 后台运行，独立日志、PID、退出码均写入 logs/。本地 bash -n 和模拟解释器成功/失败退出码检查通过；非真实数据或 GPU 测试。当前分支只有此一个 Shell 文件。

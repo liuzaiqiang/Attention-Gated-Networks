@@ -10,7 +10,7 @@ bash sh/prepare_native_ct.sh
 ```bash
 DATA_ROOT=/实际共享数据根 PRETRAINED_DIR=/实际共享预训练根 bash sh/prepare_native_ct.sh
 ```
-输出独立 run 路径，目录包含原配置、有效 config.json 和 preflight.json。原配置不被覆盖。预检不运行模型。
+脚本默认使用 nohup 后台执行，终端打印 LOG_FILE、PID_FILE、STATUS_FILE。使用 tail -f 指定 LOG_FILE 查看输出；退出码文件出现后用 cat 查看，0 表示预检成功，非零表示失败。启动器返回 0 仅代表已提交后台任务。Python 输出的独立 run 路径位于日志内，目录包含原配置、有效 config.json 和 preflight.json。原配置不被覆盖。预检不运行模型。
 ## 原作者历史入口，仅供了解
 原训练命令 python train_segmentation.py -c <run>/config.json 会启动完整训练，因此在 GPU、数据、指标和实际模型验收之前不要直接执行。原 validation.py -c <inference-config.json> 只使用 validation，要求 isTrain=false 并指定 checkpoint 的绝对路径或非负 epoch，现有指标和物理空间写入仍不满足正式评价要求。
 当前没有通过验收的 Synapse/ColonDB 训练、验证、测试、断点恢复及效果图生成命令。不得使用普通 U-Net 代替注意力 U-Net。原生环境依赖 setup.py 包括历史 torchsample；优先在独立 Conda 环境解决依赖，不能直接污染现有 EMCAD 环境。未验证的依赖版本不写作已成功安装。
