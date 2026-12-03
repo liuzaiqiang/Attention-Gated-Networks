@@ -3,6 +3,7 @@ from torch.utils.data import DataLoader
 from dataio.loader import get_dataset, get_dataset_path
 from dataio.transformation import get_dataset_transformation
 from utils.util import json_file_to_pyobj
+from project_paths import PROJECT_ROOT
 from utils.visualiser import Visualiser
 from models import get_model
 import os, time
@@ -99,7 +100,7 @@ config_name = 'config_sononet_grid_att_fs4_avg_v12.json'
 
 #config_name = 'config_sononet_grid_attention_fs8_v3.json'
 
-json_opts = json_file_to_pyobj('/vol/bitbucket/js3611/projects/transfer_learning/ultrasound/configs_2/{}'.format(config_name))
+json_opts = json_file_to_pyobj(os.environ.get('CONFIG', str(PROJECT_ROOT / 'configs' / config_name)))
 train_opts = json_opts.training
 
 dir_name = os.path.join('visualisation_debug', config_name)

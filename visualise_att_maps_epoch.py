@@ -3,6 +3,7 @@ from torch.utils.data import DataLoader
 from dataio.loader import get_dataset, get_dataset_path
 from dataio.transformation import get_dataset_transformation
 from utils.util import json_file_to_pyobj
+from project_paths import PROJECT_ROOT
 from models import get_model
 
 import matplotlib.cm as cm
@@ -40,7 +41,7 @@ def plotNNFilter(units, figure_id, interp='bilinear', colormap=cm.jet, colormap_
 
 # Epochs
 layer_name = 'attentionblock2'
-layer_save_directory = os.path.join('/vol/bitbucket/oo2113/tmp/attention_maps', layer_name); mkdirfun(layer_save_directory)
+layer_save_directory = os.path.join(os.environ.get('VIS_OUTPUT_DIR', str(PROJECT_ROOT / 'visualisation_debug' / 'attention_maps')), layer_name); mkdirfun(layer_save_directory)
 epochs = range(225, 230, 3)
 att_maps = list()
 int_imgs = list()
@@ -48,7 +49,7 @@ subject_id = int(2)
 for epoch in epochs:
 
     # Load options and replace the epoch attribute
-    json_opts = json_file_to_pyobj('/vol/biomedic2/oo2113/projects/syntAI/ukbb_pytorch/configs_final/debug_ct.json')
+    json_opts = json_file_to_pyobj(os.environ.get('CONFIG', str(PROJECT_ROOT / 'configs' / 'debug_ct.json')))
     json_opts = json_opts._replace(model=json_opts.model._replace(which_epoch=epoch))
 
     # Setup the NN Model

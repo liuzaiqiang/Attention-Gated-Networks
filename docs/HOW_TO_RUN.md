@@ -20,3 +20,5 @@ DATA_ROOT=/实际共享数据根 PRETRAINED_DIR=/实际共享预训练根 bash s
 
 ## 原生3D训练目录
 直接运行原生 fresh train 的 Python 入口也会调用 claim_training_config，预留或使用尚未启动的预检目录。重复使用同一目录会报错。原生历史 resume 不等价于完整 optimizer checkpoint 恢复。新增后台训练入口 sh/start_train_native_ct.sh，默认因真实数据未验收而拒绝启动；仅在自行完成验收后显式设置 ALLOW_UNVALIDATED_NATIVE_TRAIN=1。该标记不是验收通过证明。Synapse/ColonDB 不适用此脚本。
+
+预留配置在 preflight.json 中保存 SHA256，修改已预留 config.json 后不能继续使用原目录，须从修改后的独立源配置重新预留。旧预留目录若缺少新哈希亦需重新预留；历史文件不删除。历史注意力可视化脚本已移除作者服务器配置与输出硬编码，但原 debug_ct.json 等配置不在仓库，需明确提供 CONFIG，尚未验证可运行。

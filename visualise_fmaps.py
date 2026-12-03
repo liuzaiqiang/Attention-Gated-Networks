@@ -3,6 +3,7 @@ from torch.utils.data import DataLoader
 from dataio.loader import get_dataset, get_dataset_path
 from dataio.transformation import get_dataset_transformation
 from utils.util import json_file_to_pyobj
+from project_paths import PROJECT_ROOT
 from models import get_model
 
 import matplotlib.cm as cm
@@ -35,7 +36,7 @@ def plotNNFilter(units, figure_id, interp='bilinear', colormap=cm.jet, colormap_
     plt.tight_layout()
 
 # Load options
-json_opts = json_file_to_pyobj('/vol/biomedic2/oo2113/projects/syntAI/ukbb_pytorch/configs_final/debug_ct.json')
+json_opts = json_file_to_pyobj(os.environ.get('CONFIG', str(PROJECT_ROOT / 'configs' / 'debug_ct.json')))
 
 # Setup the NN Model
 model = get_model(json_opts.model)
@@ -62,7 +63,7 @@ for iteration, (input_arr, input_meta, _) in enumerate(data_loader, 1):
     upsampled_fmap_after  = F.upsample(out_fmap[2], size=input_arr.size()[2:], mode='trilinear').data.squeeze().permute(1,2,3,0).cpu().numpy()
 
     # Define the directories
-    save_directory = os.path.join('/vol/bitbucket/oo2113/tmp/feature_maps', layer_name)
+    save_directory = os.path.join(os.environ.get('VIS_OUTPUT_DIR', str(PROJECT_ROOT / 'visualisation_debug' / 'feature_maps')), layer_name)
     basename = input_meta['name'][0].split('.')[0]
 
     # Write the attentions to a nifti image

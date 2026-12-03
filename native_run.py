@@ -73,9 +73,11 @@ def prepare(config_path, output_root):
     model["checkpoints_dir"] = str(run.parent)
     model["experiment_name"] = run.name
     (run / "original_config.json").write_bytes(raw)
-    (run / "config.json").write_text(json.dumps(config, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    effective = (json.dumps(config, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+    (run / "config.json").write_bytes(effective)
     preflight = {"state": "LAYOUT_ONLY_NOT_TRAINING_APPROVAL", "counts": counts,
                  "original_config_sha256": hashlib.sha256(raw).hexdigest(),
+                 "effective_config_sha256": hashlib.sha256(effective).hexdigest(),
                  "patient_level_overlap_verified": False, "tensor_contents_verified": False}
     (run / "preflight.json").write_text(json.dumps(preflight, indent=2) + "\n", encoding="utf-8")
     return run
@@ -96,6 +98,9 @@ def claim_training_config(config_path, output_root=None):
         expected = (Path(model["checkpoints_dir"]) / model["experiment_name"]).resolve()
         if expected != run:
             raise ValueError("Prepared configuration directory does not match checkpoint directory")
+        preflight = json.loads((run / "preflight.json").read_text(encoding="utf-8"))
+        if preflight.get("effective_config_sha256") != hashlib.sha256(source.read_bytes()).hexdigest():
+            raise ValueError("Prepared config changed or predates integrity check; prepare a new run from original_config.json")
     else:
         run = prepare(source, output_root or os.environ.get("OUTPUT_ROOT", str(PROJECT_ROOT / "model_pth")))
     # 不允许一个准备好的目录重复进入训练。即使进程异常退出，也必须显式处理旧记录。
