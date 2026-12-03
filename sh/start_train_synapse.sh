@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 # Synapse 唯一 TopN 训练入口；原生3D/其他数据集不使用这些参数。
 set -euo pipefail
+# 默认仍为后台启动；队列内部使用 --queue-wait，确保 wait 等到实际训练任务结束。
+WAIT_FOR_TRAIN=0
+if [[ "${1:-}" == --queue-wait ]]; then WAIT_FOR_TRAIN=1; shift; fi
+if (( $# != 0 )); then echo '[ERROR] Unexpected arguments' >&2; exit 2; fi
 PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # 不同服务器只需修改这两个路径，运行前自动激活指定环境，不回退到系统解释器。
 CONDA_BASE="${CONDA_BASE-/home/mlf/anaconda3}"
@@ -30,6 +34,9 @@ LR_DECAY_ITERS="${LR_DECAY_ITERS:-250}"
 FEATURE_SCALE="${FEATURE_SCALE:-4}"
 NUM_WORKERS="${NUM_WORKERS:-4}"
 SEED="${SEED:-1234}"
+if [[ ! "$SEED" =~ ^[0-9]{1,10}$ ]] || (( 10#$SEED > 4294967295 )); then echo '[ERROR] Invalid seed' >&2; exit 2; fi
+SEED=$((10#$SEED))
+export SEED RUN_PURPOSE="${RUN_PURPOSE:-unspecified}"
 # 只有 Synapse 启用这组动态排行榜参数；开关关闭仅保存严格刷新 Dice 的 best.pth。
 SYNAPSE_TOPK_ENABLED="${SYNAPSE_TOPK_ENABLED:-1}"
 SYNAPSE_TOPK_SIZE="${SYNAPSE_TOPK_SIZE:-6}"
@@ -42,7 +49,7 @@ OUTPUT_ROOT="${OUTPUT_ROOT:-${PROJECT_DIR}/model_pth}"
 LOG_DIR="${LOG_DIR:-${PROJECT_DIR}/logs}"
 cd "${PROJECT_DIR}"
 mkdir -p "${LOG_DIR}"
-LOG_FILE="$(mktemp "${LOG_DIR}/synapse_$(date +%Y%m%d_%H%M%S)_XXXXXXXX.log")"
+LOG_FILE="$(mktemp "${LOG_DIR}/synapse_seed_${SEED}_$(date +%Y%m%d_%H%M%S)_XXXXXXXX.log")"
 STATUS_FILE="${LOG_FILE%.log}.exitcode"
 ARGS=(--data-root "${SYNAPSE_ROOT}" --list-dir "${LIST_DIR}" --train-root "${TRAIN_ROOT}"
       --volume-root "${VOLUME_ROOT}" --output-root "${OUTPUT_ROOT}" --img-size "${IMG_SIZE}"
@@ -53,13 +60,19 @@ ARGS=(--data-root "${SYNAPSE_ROOT}" --list-dir "${LIST_DIR}" --train-root "${TRA
       --synapse-topk-dice-threshold "${SYNAPSE_TOPK_DICE_THRESHOLD}" --mode "${RUN_MODE}")
 nohup bash -c '
   status="$1"; shift
+  trap '\''rc=$?; printf "%s\n" "$rc" > "$status"'\'' EXIT
+  trap '\''exit 143'\'' TERM
   printf "[INFO] CONDA_BASE=%s\n[INFO] CONDA_ENV_PREFIX=%s\n" "$CONDA_BASE" "$CONDA_ENV_PREFIX"
+  printf "[INFO] SEED=%s\n[INFO] RUN_PURPOSE=%s\n" "$SEED" "$RUN_PURPOSE"
   printf "[INFO] command:"; printf " %q" "$@"; printf "\n"
   "$@"
   rc=$?
-  printf "%s\n" "$rc" > "$status"
   exit "$rc"
 ' bash "${STATUS_FILE}" "${PYTHON_BIN}" -u train_synapse.py "${ARGS[@]}" >> "${LOG_FILE}" 2>&1 < /dev/null &
 PID=$!
 printf '%s\n' "${PID}" > "${LOG_FILE%.log}.pid"
 printf '[STARTED] PID=%s\nLOG=%s\nSTATUS=%s\n' "${PID}" "${LOG_FILE}" "${STATUS_FILE}"
+# 队列等待本脚本真正启动的 nohup 子进程；单次手动调用不阻塞终端。
+if (( WAIT_FOR_TRAIN )); then
+  if wait "$PID"; then exit 0; else exit "$?"; fi
+fi

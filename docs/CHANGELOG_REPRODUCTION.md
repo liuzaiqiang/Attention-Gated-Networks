@@ -19,3 +19,6 @@ sh/prepare_native_ct.sh 改为 nohup 后台运行，独立日志、PID、退出�
 
 ## 用户最新范围修正（覆盖上面的原生 TopN 记录）
 撤销原生3D/ACDC等非 Synapse 的 TopN、滑窗完整测试和相关 Shell/配置/路径参数。恢复原始周期保存；验证只读防护和 Conda prefix 保留。不扩展其他数据集。
+
+## 多种子串行调度
+参考 EMCAD run_seed_queue.sh，新建 Synapse 专用后台队列，复用单次启动器的 --queue-wait 模式，按种子独立日志、真实退出状态串行运行。未修改模型、训练、评价、TopN或其他数据集。5项模拟 Shell 集成测试通过；真实 GPU/数据未运行。

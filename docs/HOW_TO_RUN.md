@@ -26,3 +26,6 @@ DATA_ROOT=/实际共享数据根 PRETRAINED_DIR=/实际共享预训练根 bash s
 
 ## 多服务器环境
 原生训练、预检和安装仍支持 CONDA_BASE 与 CONDA_ENV_PREFIX；原生训练恢复作者 save_epoch_freq 周期保存，不使用 TopN，不在训练期间访问 test。Synapse 专项另见 TOPN_PROTOCOL.md。
+
+## Synapse 多种子队列
+新增 `sh/run_seed_queue.sh`，用法和日志见 [SEED_QUEUE.md](SEED_QUEUE.md)。默认后台预检；明确 `RUN_MODE=train bash sh/run_seed_queue.sh synapse 2222 3407 5678` 才启动训练队列。仅 Synapse，不扩展其他数据集。训练本身仍未完成真实 GPU/数据验收。
