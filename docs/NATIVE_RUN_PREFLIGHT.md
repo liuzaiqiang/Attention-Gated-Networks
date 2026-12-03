@@ -1,0 +1,3 @@
+# 第二批变更说明
+新增 native_run.py、sh/prepare_native_ct.sh、tests/test_native_run.py。按真实 EMCAD lib/experiment_paths.py 的参数分层思路生成原生 3D run 目录；保存原始与实际配置，不启动训练。文件名检查只是粗筛，不能证明患者不重叠或数据内容有效。显式分割权重接入共享上四级 pretrained_pth 解析；无默认强制预训练。新增 REPRODUCTION_CONFIG 和 HOW_TO_RUN。
+本地对独立的 project_paths.py、native_run.py、test_native_run.py 源码执行 py_compile 和 unittest，1 项测试通过。使用占位文件，不是真实 NIfTI，不是模型前向或训练。待核对远程 Git blob 与本地源码的哈希是否一致。用户服务器所有训练测试仍 BLOCKED。原始工程并不存在用户所说的七个 Shell 脚本；没有虚构它们。

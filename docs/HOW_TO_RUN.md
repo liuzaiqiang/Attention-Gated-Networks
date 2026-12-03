@@ -1,0 +1,16 @@
+# 操作指南（当前仅预检，不是正式训练许可）
+在项目根目录，首先确认 git branch --show-current 为 codex_deal_1，git status --short 检查未提交工作。不要使用 reset --hard 覆盖自己的改动。
+## 已提供的预检
+```bash
+python -m unittest discover -s tests -p test_native_run.py -v
+bash sh/prepare_native_ct.sh
+```
+预检脚本以项目上四级 data 为共享根，原配置保留末尾目录名 ken_abdominal_ct；这不是已经核实存在的数据。需确认原生 NIfTI 数据在 train/validation/test/{image,label}，名称一一相同。不能把 Synapse NPZ/H5 或 EMCAD ACDC 切片直接放在该位置冒充原生 NIfTI。
+可显式覆盖：
+```bash
+DATA_ROOT=/实际共享数据根 PRETRAINED_DIR=/实际共享预训练根 bash sh/prepare_native_ct.sh
+```
+输出独立 run 路径，目录包含原配置、有效 config.json 和 preflight.json。原配置不被覆盖。预检不运行模型。
+## 原作者历史入口，仅供了解
+原训练命令 python train_segmentation.py -c <run>/config.json 会启动完整训练，因此在 GPU、数据、指标和实际模型验收之前不要直接执行。原 validation.py -c <inference-config.json> 只使用 validation，要求 isTrain=false 并指定 checkpoint 的绝对路径或非负 epoch，现有指标和物理空间写入仍不满足正式评价要求。
+当前没有通过验收的 Synapse/ColonDB 训练、验证、测试、断点恢复及效果图生成命令。不得使用普通 U-Net 代替注意力 U-Net。原生环境依赖 setup.py 包括历史 torchsample；优先在独立 Conda 环境解决依赖，不能直接污染现有 EMCAD 环境。未验证的依赖版本不写作已成功安装。
