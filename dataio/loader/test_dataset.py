@@ -5,11 +5,14 @@ import os
 from os import listdir
 from os.path import join
 from .utils import load_nifti_img, check_exceptions, is_image_file
+from utils.file_load_audit import new_load_flag
 
 
 class TestDataset(data.Dataset):
     def __init__(self, root_dir, transform):
         super(TestDataset, self).__init__()
+        self._first_image_load = new_load_flag()
+        self._first_label_load = new_load_flag()
         image_dir = join(root_dir, 'image')
         self.image_filenames = sorted([join(image_dir, x) for x in listdir(image_dir) if is_image_file(x)])
 
@@ -29,11 +32,11 @@ class TestDataset(data.Dataset):
     def __getitem__(self, index):
 
         # load the NIFTI images
-        input, input_meta = load_nifti_img(self.image_filenames[index], dtype=np.int16)
+        input, input_meta = load_nifti_img(self.image_filenames[index], dtype=np.int16, audit_flag=self._first_image_load)
 
         # load the label image if it exists
         if self.label_filenames:
-            label, _ = load_nifti_img(self.label_filenames[index], dtype=np.int16)
+            label, _ = load_nifti_img(self.label_filenames[index], dtype=np.int16, audit_flag=self._first_label_load)
             check_exceptions(input, label)
         else:
             label = []

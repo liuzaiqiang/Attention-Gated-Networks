@@ -22,8 +22,8 @@ CKPT="${CKPT:-}"
 TEST_RUN_DIR="${TEST_RUN_DIR:-}"
 ARGS=()
 if [[ -n "$CKPT" && -z "$TEST_RUN_DIR" ]]; then
-  test -s "$CKPT"
-  ARGS+=(--checkpoint "$(realpath "$CKPT")")
+  # 由后台 Python 实际验证文件并在日志记录失败；不在日志创建前静默退出。
+  ARGS+=(--checkpoint "$(realpath -m "$CKPT")")
 elif [[ -z "$CKPT" && -n "$TEST_RUN_DIR" && "$WAIT_FOR_TEST" == 1 ]]; then
   test -d "$TEST_RUN_DIR"
   ARGS+=(--run-dir "$(realpath "$TEST_RUN_DIR")")
@@ -32,7 +32,7 @@ else
   exit 2
 fi
 # 默认从权重相邻 config.json 恢复模型、尺寸和数据路径；允许明确覆盖数据位置，不改变划分名单。
-if [[ -n "${TRAIN_CONFIG:-}" ]]; then ARGS+=(--train-config "$(realpath "$TRAIN_CONFIG")"); fi
+if [[ -n "${TRAIN_CONFIG:-}" ]]; then ARGS+=(--train-config "$(realpath -m "$TRAIN_CONFIG")"); fi
 if [[ -n "${VOLUME_ROOT:-}" ]]; then ARGS+=(--volume-root "$(realpath "$VOLUME_ROOT")"); fi
 if [[ -n "${LIST_DIR:-}" ]]; then ARGS+=(--list-dir "$(realpath "$LIST_DIR")"); fi
 if (( WAIT_FOR_TEST )); then ARGS+=(--expected-seed "${SEED:?queue seed required}"); fi

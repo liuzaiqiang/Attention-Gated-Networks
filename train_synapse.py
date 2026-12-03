@@ -13,6 +13,7 @@ from utils.synapse_data import verify_split,SynapseTrain,CLASSES
 from utils.run_metadata import collect_runtime, model_info, optimizer_info, sha256_file, write_metadata
 from utils.synapse_evaluation import evaluate_synapse,save_weights
 from utils.topn_selection import TopN,validate_topn
+from utils.file_load_audit import emit
 
 
 def parser():
@@ -65,6 +66,7 @@ def train(args):
     torch.backends.cudnn.benchmark=False
     torch.backends.cudnn.deterministic=True
     net=SynapseAttentionUNet(args.feature_scale).cuda()
+    emit('SKIPPED','pretrained_weights',None,reason='fresh_training_random_initialization')
     data=SynapseTrain(train_root,train_names,args.img_size)
     loader=DataLoader(data,batch_size=args.batch_size,shuffle=True,num_workers=args.num_workers,pin_memory=True)
     # 原作者默认 SGD、momentum .9、Nesterov、StepLR(250,.5)、SoftDice；不依照 EMCAD 更改优化器。

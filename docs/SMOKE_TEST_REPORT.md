@@ -15,3 +15,6 @@ GitHub 已提交安装脚本、训练入口和学习文档；本会话无法从�
 
 ## 元数据工具验收
 本地 python -m unittest discover -s tests -v（仅元数据测试文件）1/1 PASS；PyTorch 2.10.0+cpu 小型 Conv2d/SGD/StepLR 元数据 JSON 与 torch RNG 不变检查 PASS。与远程 Git Blob 一致：utils/run_metadata.py 0b01c3e7791a72907fd83906a2f2017c15f67e62；tests/test_run_metadata.py 3764c5f38868320c7bc6c18152877b70d4da2cf8。未实际运行修改后的完整训练/测试入口或 GPU，未运行全部集成测试。
+
+## 文件加载审计工具
+本地 `python -m unittest discover -s tests -v`（仅 test_file_load_audit.py）3/3 PASS，实际 CPU PyTorch Linear state_dict 完整加载、非严格缺键、严格失败和文件缺失验证；JSON 重复成功/失败及首次样本标志验证。helper 与测试 Git Blob 分别为 a88f076db18f3b1386fb16d77c9b1d38b9015582、e6e42805b3416de3123aa3005972f7e7d52，与远程待提交树一致。未执行真实 GPU、真实文件及多 worker 集成测试。

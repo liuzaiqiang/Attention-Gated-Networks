@@ -3,6 +3,7 @@ import torch.utils.data as data
 import h5py
 import numpy as np
 import datetime
+from utils.file_load_audit import audit_load, new_load_flag
 
 from os import listdir
 from os.path import join
@@ -13,15 +14,20 @@ class UltraSoundDataset(data.Dataset):
     def __init__(self, root_path, split, transform=None, preload_data=False):
         super(UltraSoundDataset, self).__init__()
 
-        f = h5py.File(root_path)
+        self._audit_path = root_path
+        self._first_sample_load = new_load_flag()
+        with audit_load('native_ultrasound_hdf5_'+split, root_path, preload=preload_data) as info:
+            f = h5py.File(root_path)
 
-        self.images = f['x_'+split]
+            self.images = f['x_'+split]
 
-        if preload_data:
-            self.images = np.array(self.images[:])
+            if preload_data:
+                self.images = np.array(self.images[:])
 
-        self.labels = np.array(f['p_'+split][:], dtype=np.int64)#[:1000]
-        self.label_names = [x.decode('utf-8') for x in f['label_names'][:].tolist()]
+            self.labels = np.array(f['p_'+split][:], dtype=np.int64)#[:1000]
+            self.label_names = [x.decode('utf-8') for x in f['label_names'][:].tolist()]
+            info.update(image_shape=list(self.images.shape), labels=len(self.labels),
+                        image_payload_loaded=bool(preload_data))
         #print(self.label_names)
         #print(np.unique(self.labels[:]))
         # construct weight for entry
@@ -50,8 +56,10 @@ class UltraSoundDataset(data.Dataset):
         np.random.seed(datetime.datetime.now().second + datetime.datetime.now().microsecond)
 
         # load the nifti images
-        input  = self.images[index][0]
-        target = self.labels[index]
+        with audit_load('native_ultrasound_sample', self._audit_path, flag=self._first_sample_load) as info:
+            input  = self.images[index][0]
+            target = self.labels[index]
+            info["shape"] = list(input.shape)
 
         #input = input.transpose((1,2,0))
 

@@ -2,6 +2,7 @@ import torch
 from torch.autograd import Variable
 import torch.optim as optim
 from project_paths import resolve_pretrained_path
+from utils.file_load_audit import emit
 
 from collections import OrderedDict
 import utils.util as util
@@ -44,6 +45,10 @@ class FeedForwardSegmentation(BaseModel):
             else:
                 self.which_epoch = opts.which_epoch
                 self.load_network(self.net, 'S', self.which_epoch)
+
+        else:
+            emit('SKIPPED', 'model_weights', None, reason='fresh_training_random_initialization',
+                 configured_path=getattr(opts, 'path_pre_trained_model', None))
 
         # training objective
         if self.isTrain:

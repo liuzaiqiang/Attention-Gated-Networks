@@ -1,5 +1,6 @@
 import os
 from project_paths import resolve_pretrained_path
+from utils.file_load_audit import load_weights, emit
 import numpy as np
 import utils.util as util
 from collections import OrderedDict
@@ -47,6 +48,10 @@ class FeedForwardClassifier(BaseModel):
             else:
                 self.which_epoch = opts.which_epoch
                 self.load_network(self.net, 'S', self.which_epoch)
+
+        else:
+            emit('SKIPPED', 'model_weights', None, reason='fresh_training_random_initialization',
+                 configured_path=getattr(opts, 'path_pre_trained_model', None))
 
         # training objective
         if self.isTrain:
@@ -179,7 +184,8 @@ class FeedForwardClassifier(BaseModel):
         network_label = os.path.basename(network_filepath)
         epoch_label = network_label.split('_')[0]
         print('Loading the model {0} - epoch {1}'.format(network_label, epoch_label))
-        network.load_state_dict(torch.load(str(resolve_pretrained_path(network_filepath)), map_location='cpu'), strict=strict)
+        load_weights(network, resolve_pretrained_path(network_filepath), torch, strict=strict,
+                     kind='explicit_model_weights', map_location='cpu')
 
     def update_state(self, epoch):
         pass

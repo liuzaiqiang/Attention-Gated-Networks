@@ -36,7 +36,6 @@ if [[ "${ALLOW_UNVALIDATED_NATIVE_TRAIN:-0}" != 1 ]]; then
 fi
 cd "${PROJECT_DIR}"
 command -v "${PYTHON_BIN}" >/dev/null
-test -s "${CONFIG}"
 mkdir -p "${LOG_DIR}"
 LOG_FILE="$(mktemp "${LOG_DIR}/train_native_ct_$(date +%Y%m%d_%H%M%S)_XXXXXXXX.log")"
 STATUS_FILE="${LOG_FILE%.log}.exitcode"

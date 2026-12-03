@@ -8,15 +8,19 @@ from models.synapse_attention_unet import SynapseAttentionUNet
 from utils.synapse_data import read_list, CLASSES
 from project_paths import PROJECT_ROOT
 from utils.run_metadata import collect_runtime, model_info, sha256_file, write_metadata
+from utils.file_load_audit import audit_load, read_json, load_weights
 from utils.synapse_evaluation import evaluate_synapse
 
 
 def resolve_checkpoint(checkpoint, run_dir):
     if checkpoint:
-        ckpt = Path(checkpoint).expanduser().resolve(strict=True)
+        with audit_load("checkpoint_path_check", checkpoint) as info:
+            ckpt = Path(checkpoint).expanduser().resolve(strict=True)
+            info["resolved_path"] = str(ckpt)
+            info["audit_status"] = "FOUND"
     else:
         run = Path(run_dir).expanduser().resolve(strict=True)
-        manifest = json.loads((run / "topn_manifest.json").read_text(encoding="utf-8"))
+        manifest = read_json(run / "topn_manifest.json", "topn_manifest")
         # 队列只采用既定 Dice 排名第一名；不按照测试 HD95 重新挑选，不修改榜单。
         if manifest["enabled"] == 1:
             entries = manifest["entries"]
@@ -29,7 +33,10 @@ def resolve_checkpoint(checkpoint, run_dir):
             raise ValueError("Invalid TopN manifest")
         if Path(name).name != name:
             raise ValueError("Invalid checkpoint filename in manifest")
-        ckpt = (run / name).resolve(strict=True)
+        with audit_load("checkpoint_path_check", run / name) as info:
+            ckpt = (run / name).resolve(strict=True)
+            info["resolved_path"] = str(ckpt)
+            info["audit_status"] = "FOUND"
         if ckpt.parent != run:
             raise ValueError("Checkpoint must belong to this run")
     if not ckpt.is_file() or ckpt.suffix != ".pth":
@@ -50,7 +57,7 @@ def main():
     print('[STARTUP_ARGS]', json.dumps(vars(args), ensure_ascii=False, indent=2), flush=True)
     ckpt = resolve_checkpoint(args.checkpoint, args.run_dir)
     config_path = Path(args.train_config).expanduser().resolve(strict=True) if args.train_config else ckpt.parent / "config.json"
-    config = json.loads(config_path.read_text(encoding="utf-8"))
+    config = read_json(config_path, "train_config")
     if config.get("model_variant") != "2d_engineering_adaptation" or config.get("protocol") != "18_train_12_selection":
         raise ValueError("Not a compatible Synapse training configuration")
     if args.expected_seed is not None and config["seed"] != args.expected_seed:
@@ -60,15 +67,14 @@ def main():
     list_dir = Path(args.list_dir or config["list_dir"]).expanduser().resolve(strict=True)
     vol_root = Path(args.volume_root or config["volume_root"]).expanduser().resolve(strict=True)
     names = read_list(list_dir / "test_vol.txt", r"case\d+")
-    split = json.loads((ckpt.parent / "split_manifest.json").read_text(encoding="utf-8"))
+    split = read_json(ckpt.parent / "split_manifest.json", "split_manifest")
     if len(names) != 12 or names != split["test_vol"]:
         raise ValueError("Evaluation list differs from training split manifest")
     if not torch.cuda.is_available():
         raise RuntimeError("CUDA required for standalone testing")
     net = SynapseAttentionUNet(scale).cuda()
     # 只加载本项目自己生成的可信 state_dict；严格匹配全部网络键。
-    state = torch.load(str(ckpt), map_location="cpu", weights_only=True)
-    net.load_state_dict(state, strict=True)
+    load_weights(net, ckpt, torch, strict=True, kind="synapse_test_checkpoint", map_location="cpu", weights_only=True)
     net.eval()
     output = ckpt.parent / "test_results" / datetime.now().strftime("%Y%m%d%H%M%S")
     output.mkdir(parents=True, exist_ok=False)

@@ -3,6 +3,7 @@ import numpy
 import torch
 from utils.util import mkdir
 from project_paths import resolve_pretrained_path
+from utils.file_load_audit import load_weights, emit
 from .networks_other import get_n_parameters
 
 class BaseModel():
@@ -73,13 +74,14 @@ class BaseModel():
         print('Loading the model {0} - epoch {1}'.format(network_label, epoch_label))
         save_filename = '{0:03d}_net_{1}.pth'.format(epoch_label, network_label)
         save_path = os.path.join(self.save_dir, save_filename)
-        network.load_state_dict(torch.load(save_path, map_location='cpu'))
+        load_weights(network, save_path, torch, strict=True, kind='epoch_checkpoint', map_location='cpu')
 
     def load_network_from_path(self, network, network_filepath, strict):
         network_label = os.path.basename(network_filepath)
         epoch_label = network_label.split('_')[0]
         print('Loading the model {0} - epoch {1}'.format(network_label, epoch_label))
-        network.load_state_dict(torch.load(str(resolve_pretrained_path(network_filepath)), map_location='cpu'), strict=strict)
+        load_weights(network, resolve_pretrained_path(network_filepath), torch, strict=strict,
+                     kind='explicit_model_weights', map_location='cpu')
 
     # update learning rate (called once every epoch)
     def update_learning_rate(self, metric=None, epoch=None):

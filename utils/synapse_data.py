@@ -7,14 +7,17 @@ import numpy as np
 import torch
 from scipy.ndimage import rotate,zoom
 from torch.utils.data import Dataset
+from utils.file_load_audit import audit_load, new_load_flag, emit
 
 CLASSES=("aorta","gallbladder","left kidney","right kidney","liver","pancreas","spleen","stomach")
 
 
 def read_list(path, pattern):
-    items=Path(path).read_text(encoding="utf-8").splitlines()
-    if not items or any(not re.fullmatch(pattern,x) for x in items) or len(set(items))!=len(items):
-        raise ValueError("Invalid or duplicate list entries: "+str(path))
+    with audit_load("synapse_split_list",path) as info:
+        items=Path(path).read_text(encoding="utf-8").splitlines()
+        if not items or any(not re.fullmatch(pattern,x) for x in items) or len(set(items))!=len(items):
+            raise ValueError("Invalid or duplicate list entries: "+str(path))
+        info["entries"]=len(items)
     return items
 
 
@@ -30,10 +33,12 @@ def verify_split(root, lists, volume_root=None, train_root=None):
     for name in train:
         p=train_dir/(name+".npz")
         if not p.is_file() or not p.stat().st_size:
+            emit('FAILED','synapse_data_preflight',p,error='missing or empty file')
             raise FileNotFoundError(p)
     for name in test:
         p=vol_dir/(name+".npy.h5")
         if not p.is_file() or not p.stat().st_size:
+            emit('FAILED','synapse_data_preflight',p,error='missing or empty file')
             raise FileNotFoundError(p)
     return train,test,train_dir,vol_dir
 
@@ -50,14 +55,20 @@ def check_pair(image,label,ndim):
 class SynapseTrain(Dataset):
     def __init__(self,root,names,size):
         self.root,self.names,self.size=Path(root),names,size
+        self._first_npz_load=new_load_flag()
 
     def __len__(self):
         return len(self.names)
 
     def __getitem__(self,i):
-        with np.load(self.root/(self.names[i]+".npz"),allow_pickle=False) as data:
-            image,label=data["image"],data["label"]
-        check_pair(image,label,2)
+        path=self.root/(self.names[i]+".npz")
+        with audit_load("synapse_train_npz",path,flag=self._first_npz_load,scope="first_valid_sample_across_workers") as info:
+            with np.load(path,allow_pickle=False) as data:
+                image,label=data["image"],data["label"]
+            check_pair(image,label,2)
+            if not self._first_npz_load.value:
+                info.update(image_shape=list(image.shape),label_shape=list(label.shape),
+                            image_dtype=str(image.dtype),label_dtype=str(label.dtype))
         # 使用参考 EMCAD 的同步旋转翻转协议；原始 Attention U-Net 未定义 Synapse 增强。
         if random.random()>.5:
             k,axis=np.random.randint(0,4),np.random.randint(0,2)
@@ -75,7 +86,11 @@ class SynapseTrain(Dataset):
 
 
 def load_volume(root,name):
-    with h5py.File(Path(root)/(name+".npy.h5"),"r") as data:
-        image,label=data["image"][:],data["label"][:]
-    check_pair(image,label,3)
+    path=Path(root)/(name+".npy.h5")
+    with audit_load("synapse_test_h5",path) as info:
+        with h5py.File(path,"r") as data:
+            image,label=data["image"][:],data["label"][:]
+        check_pair(image,label,3)
+        info.update(image_shape=list(image.shape),label_shape=list(label.shape),
+                    image_dtype=str(image.dtype),label_dtype=str(label.dtype))
     return image,label

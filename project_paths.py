@@ -1,6 +1,7 @@
 """公共资源路径：项目根目录上四级，与指定 EMCAD 参考分支一致。"""
 from pathlib import Path
 import os
+from utils.file_load_audit import emit
 
 PROJECT_ROOT = Path(__file__).resolve().parent
 SHARED_ROOT = PROJECT_ROOT.joinpath("..", "..", "..", "..").resolve()
@@ -14,6 +15,7 @@ def resolve_data_path(value):
     path = Path(value).expanduser()
     path = (root / path).resolve() if not path.is_absolute() else path.resolve()
     if not path.exists():
+        emit("FAILED", "dataset_path", path, error="path does not exist")
         raise FileNotFoundError("Dataset path not found: {}".format(path))
     return path
 
@@ -24,5 +26,6 @@ def resolve_pretrained_path(value):
     path = Path(value).expanduser()
     path = (root / path).resolve() if not path.is_absolute() else path.resolve()
     if not path.is_file():
+        emit("FAILED", "explicit_model_weights", path, error="file does not exist")
         raise FileNotFoundError("Pretrained weight not found: {}".format(path))
     return path

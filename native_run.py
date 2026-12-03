@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import re
 from project_paths import PROJECT_ROOT, resolve_data_path, resolve_pretrained_path
+from utils.file_load_audit import audit_load, read_json
 
 
 def safe(value):
@@ -41,8 +42,9 @@ def verify_native_layout(root):
 
 def prepare(config_path, output_root):
     """预留原生配置的独立实验目录，保存可追溯的原始配置及有效路径。"""
-    raw = Path(config_path).read_bytes()
-    config = json.loads(raw)
+    with audit_load('config_json', config_path):
+        raw = Path(config_path).read_bytes()
+        config = json.loads(raw)
     model, training = config["model"], config["training"]
     if model["type"] != "seg" or model["tensor_dim"] != "3D" or training["arch_type"] != "acdc_sax":
         raise ValueError("This preflight supports only the author's native 3D segmentation configuration")
@@ -86,7 +88,7 @@ def prepare(config_path, output_root):
 def claim_training_config(config_path, output_root=None):
     """新实验使用参数分层目录，已预留配置只允许首次启动，防止覆盖历史权重。"""
     source = Path(config_path).expanduser().resolve()
-    config = json.loads(source.read_text(encoding="utf-8"))
+    config = read_json(source)
     model, training = config["model"], config["training"]
     # 旧的恢复训练、其他模型或诊断入口不擅自重定向；本函数只管理原生新建分割实验。
     if not model["isTrain"] or model["continue_train"]:
@@ -98,7 +100,7 @@ def claim_training_config(config_path, output_root=None):
         expected = (Path(model["checkpoints_dir"]) / model["experiment_name"]).resolve()
         if expected != run:
             raise ValueError("Prepared configuration directory does not match checkpoint directory")
-        preflight = json.loads((run / "preflight.json").read_text(encoding="utf-8"))
+        preflight = read_json(run / "preflight.json", "preflight_json")
         if preflight.get("effective_config_sha256") != hashlib.sha256(source.read_bytes()).hexdigest():
             raise ValueError("Prepared config changed or predates integrity check; prepare a new run from original_config.json")
     else:

@@ -35,3 +35,6 @@ DATA_ROOT=/实际共享数据根 PRETRAINED_DIR=/实际共享预训练根 bash s
 
 ## 实验溯源
 训练开始时打印参数；Synapse 权重目录新增 run_metadata.json，与原 config.json、split_manifest.json 配套；独立测试推理前生成 test_config.json。原生新实验也增加运行环境元数据。详见 [EXPERIMENT_METADATA.md](EXPERIMENT_METADATA.md)。
+
+## 文件加载提示
+训练/测试日志搜索 `FILE_LOAD_` 可查真实文件读取结果，成功、部分加载、失败、跳过分别标记。高频数据读取仅首次成功提示，失败始终输出。见 [FILE_LOAD_AUDIT.md](FILE_LOAD_AUDIT.md)。

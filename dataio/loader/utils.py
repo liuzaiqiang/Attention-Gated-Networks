@@ -2,26 +2,29 @@ import nibabel as nib
 import numpy as np
 import os
 from utils.util import mkdir
+from utils.file_load_audit import audit_load
 
 def is_image_file(filename):
     return any(filename.endswith(extension) for extension in [".nii.gz"])
 
 
-def load_nifti_img(filepath, dtype):
+def load_nifti_img(filepath, dtype, audit_flag=None):
     '''
     NIFTI Image Loader
     :param filepath: path to the input NIFTI image
     :param dtype: dataio type of the nifti numpy array
     :return: return numpy array
     '''
-    nim = nib.load(filepath)
-    out_nii_array = np.asarray(nim.dataobj, dtype=dtype)
-    out_nii_array = np.squeeze(out_nii_array) # drop singleton dim in case temporal dim exists
-    meta = {'affine': nim.affine,
-            'dim': nim.header['dim'],
-            'pixdim': nim.header['pixdim'],
-            'name': os.path.basename(filepath)
-            }
+    with audit_load('native_nifti', filepath, flag=audit_flag, scope='first_read_per_dataset_image_or_label' if audit_flag is not None else 'file') as info:
+        nim = nib.load(filepath)
+        out_nii_array = np.asarray(nim.dataobj, dtype=dtype)
+        out_nii_array = np.squeeze(out_nii_array) # drop singleton dim in case temporal dim exists
+        meta = {'affine': nim.affine,
+                'dim': nim.header['dim'],
+                'pixdim': nim.header['pixdim'],
+                'name': os.path.basename(filepath)
+                }
+        info.update(shape=list(out_nii_array.shape), dtype=str(out_nii_array.dtype))
 
     return out_nii_array, meta
 
