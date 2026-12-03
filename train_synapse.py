@@ -9,7 +9,8 @@ import torch
 from torch.utils.data import DataLoader
 from project_paths import PROJECT_ROOT,DEFAULT_DATA_DIR
 from models.synapse_attention_unet import SynapseAttentionUNet,author_dice_loss
-from utils.synapse_data import verify_split,SynapseTrain
+from utils.synapse_data import verify_split,SynapseTrain,CLASSES
+from utils.run_metadata import collect_runtime, model_info, optimizer_info, sha256_file, write_metadata
 from utils.synapse_evaluation import evaluate_synapse,save_weights
 from utils.topn_selection import TopN,validate_topn
 
@@ -39,6 +40,7 @@ def parser():
 
 
 def train(args):
+    print('[STARTUP_ARGS]', json.dumps(vars(args), ensure_ascii=False, indent=2), flush=True)
     validate_topn(args.synapse_topk_enabled,args.synapse_topk_size,args.synapse_topk_dice_threshold)
     if not 0<=args.synapse_topk_dice_threshold<=100 or args.synapse_topk_size<1:
         raise ValueError("Invalid TopN settings")
@@ -79,6 +81,29 @@ def train(args):
             "loss":"author_softdice","metric_policy":"emcad_legacy","distance_unit":"voxel"}
     (run/"config.json").write_text(json.dumps(config,indent=2,ensure_ascii=False)+"\n",encoding="utf-8")
     (run/"split_manifest.json").write_text(json.dumps({"train":train_names,"test_vol":test_names},indent=2)+"\n",encoding="utf-8")
+    # 原 config.json 与 split_manifest.json 保持既有结构；补充实际生效的固定参数和运行环境。
+    write_metadata(run/"run_metadata.json", {
+        "stage":"train", "run_dir":str(run), "effective_config":config,
+        "config_sha256":sha256_file(run/"config.json"),
+        "split_manifest_sha256":sha256_file(run/"split_manifest.json"),
+        "list_sha256":{name:sha256_file(lists/name) for name in ("train.txt","test_vol.txt")},
+        "dataset":{"train_cases":18,"evaluation_cases":12,"train_slices":len(train_names),
+                   "train_batches":len(loader),"class_names":["background",*CLASSES],
+                   "augmentation":"synchronized rot90/flip or rotation [-20,19]; image resize cubic; label nearest",
+                   "image_dtype":"float32","label_dtype":"int64","evaluation":"slice inference; volume metrics"},
+        "model":{**model_info(net),"input_channels":1,"output_classes":9,
+                 "feature_channels":[v//args.feature_scale for v in (64,128,256,512,1024)],
+                 "attention_mode":"concatenation","attention_subsample":[2,2],
+                 "attention_gates":6,"initialization":"author_kaiming_random","pretrained_weights":None,
+                 "output":"four scale logits fused into one prediction"},
+        "optimization":optimizer_info(opt,scheduler),
+        "loss_details":{"name":"author_softdice","smooth":0.01,"includes_background":True},
+        "dataloader":{"batch_size":loader.batch_size,"num_workers":loader.num_workers,
+                      "pin_memory":loader.pin_memory,"drop_last":loader.drop_last,
+                      "sampler":type(loader.sampler).__name__},
+        "runtime":collect_runtime(PROJECT_ROOT,torch),
+        "evaluation_role":"12 cases used for checkpoint selection; not independent test"
+    },"RUN_METADATA")
     board=TopN(run,args.synapse_topk_enabled,args.synapse_topk_size,args.synapse_topk_dice_threshold)
     print("[RUN]",run,flush=True)
     for epoch in range(1,args.epochs+1):

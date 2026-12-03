@@ -1,4 +1,9 @@
 import numpy
+import json
+from pathlib import Path
+import torch
+from project_paths import PROJECT_ROOT
+from utils.run_metadata import collect_runtime, model_info, sha256_file, write_metadata
 from torch.utils.data import DataLoader
 from tqdm import tqdm
 
@@ -23,6 +28,7 @@ def train(arguments):
     if not network_debug:
         json_filename = str(claim_training_config(json_filename))
         print('[INFO] effective config:', json_filename, flush=True)
+        print('[STARTUP_CONFIG]', Path(json_filename).read_text(encoding='utf-8'), flush=True)
     # Load options
     json_opts = json_file_to_pyobj(json_filename)
     train_opts = json_opts.training
@@ -54,6 +60,17 @@ def train(arguments):
 
     # Training Function
     model.set_scheduler(train_opts)
+    # 仅对本分支已预留的原生 fresh run 补足运行元数据，不改历史 resume/其他入口。
+    effective_path = Path(json_filename).resolve()
+    if effective_path.name == 'config.json' and (effective_path.parent / 'preflight.json').is_file():
+        write_metadata(effective_path.parent / 'run_metadata.json', {
+            'stage':'native_train', 'effective_config':json.loads(effective_path.read_text(encoding='utf-8')),
+            'config_sha256':sha256_file(effective_path), 'data_path':str(ds_path),
+            'model':model_info(model.net), 'train_samples':len(train_dataset),
+            'validation_samples':len(valid_dataset), 'train_batches':len(train_loader),
+            'validation_batches':len(valid_loader), 'num_workers':train_loader.num_workers,
+            'runtime':collect_runtime(PROJECT_ROOT,torch)
+        },'RUN_METADATA')
     for epoch in range(model.which_epoch, train_opts.n_epochs):
         print('(epoch: %d, total # iters: %d)' % (epoch, len(train_loader)))
 

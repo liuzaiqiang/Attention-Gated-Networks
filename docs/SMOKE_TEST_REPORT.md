@@ -12,3 +12,6 @@ GitHub 已提交安装脚本、训练入口和学习文档；本会话无法从�
 
 ## Synapse 训练+独立测试队列统一验收
 本地执行 bash -n 检查 sh/run_seed_queue.sh、sh/start_train_synapse.sh、sh/start_test_synapse.sh，通过；执行 python -m unittest discover -s tests -p test_seed_queue.py -v，8/8 PASS（模拟 Conda/Python），覆盖严格训练→测试→下一 seed、训练失败停止/继续、独立测试失败停止、同 GPU 标识队列锁、手动测试 PID/日志/退出状态、非法输入、TERM 取消。四份文件 Git Blob 与待提交树一致：run_seed_queue.sh 53069b4c206ffd988666c9fe6bf276e20edca750；start_train_synapse.sh 38e7443a2080201fac93daf16373d22ca58a5919；start_test_synapse.sh 9288f221e9b2807b80e164891095605f5c47450b；test_seed_queue.py 9c6f55cfdf9f8161ce28a03bf2fb1af252dc7a61。真实 test_synapse.py GPU 推理、实际 Conda 安装、真实数据与训练均未运行；不能将 Shell 验收等同模型指标验收。网络、训练入口、评价和 TopN 文件未改动。
+
+## 元数据工具验收
+本地 python -m unittest discover -s tests -v（仅元数据测试文件）1/1 PASS；PyTorch 2.10.0+cpu 小型 Conv2d/SGD/StepLR 元数据 JSON 与 torch RNG 不变检查 PASS。与远程 Git Blob 一致：utils/run_metadata.py 0b01c3e7791a72907fd83906a2f2017c15f67e62；tests/test_run_metadata.py 3764c5f38868320c7bc6c18152877b70d4da2cf8。未实际运行修改后的完整训练/测试入口或 GPU，未运行全部集成测试。

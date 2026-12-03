@@ -32,3 +32,6 @@ DATA_ROOT=/实际共享数据根 PRETRAINED_DIR=/实际共享预训练根 bash s
 
 ## 独立 Synapse 测试与完整种子队列
 `CKPT=/绝对路径/权重.pth bash sh/start_test_synapse.sh` 后台测试，使用相邻训练配置、严格恢复网络，复用现有完整评价。`RUN_MODE=train bash sh/run_seed_queue.sh synapse 2222 3407 5678` 默认每个 seed 训练后复测榜首或 best.pth，训练与独立测试全部退出再启动下一 seed。`QUEUE_TEST_ENABLED=0` 可跳过额外复测。见 SEED_QUEUE.md 最新章节。
+
+## 实验溯源
+训练开始时打印参数；Synapse 权重目录新增 run_metadata.json，与原 config.json、split_manifest.json 配套；独立测试推理前生成 test_config.json。原生新实验也增加运行环境元数据。详见 [EXPERIMENT_METADATA.md](EXPERIMENT_METADATA.md)。

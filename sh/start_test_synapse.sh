@@ -36,10 +36,16 @@ if [[ -n "${TRAIN_CONFIG:-}" ]]; then ARGS+=(--train-config "$(realpath "$TRAIN_
 if [[ -n "${VOLUME_ROOT:-}" ]]; then ARGS+=(--volume-root "$(realpath "$VOLUME_ROOT")"); fi
 if [[ -n "${LIST_DIR:-}" ]]; then ARGS+=(--list-dir "$(realpath "$LIST_DIR")"); fi
 if (( WAIT_FOR_TEST )); then ARGS+=(--expected-seed "${SEED:?queue seed required}"); fi
+export RUN_PURPOSE="${RUN_PURPOSE:-unspecified}"
 LOG_DIR="${LOG_DIR:-${PROJECT_DIR}/logs}"
 mkdir -p "$LOG_DIR"
+LOG_DIR="$(realpath "$LOG_DIR")"
 LOG_FILE="$(mktemp "$LOG_DIR/test_synapse_seed_${SEED:-manual}_$(date +%Y%m%d_%H%M%S)_XXXXXXXX.log")"
 STATUS_FILE="${LOG_FILE%.log}.exitcode"
+# 把日志、PID、退出码绝对路径传给 Python，权重目录元数据可以反向找到原始日志。
+export EXPERIMENT_LOG_FILE="$(realpath "$LOG_FILE")"
+export EXPERIMENT_PID_FILE="${EXPERIMENT_LOG_FILE%.log}.pid"
+export EXPERIMENT_EXITCODE_FILE="${EXPERIMENT_LOG_FILE%.log}.exitcode"
 cd "$PROJECT_DIR"
 nohup bash -c '
   status="$1"; shift

@@ -27,6 +27,7 @@ export OUTPUT_ROOT="${OUTPUT_ROOT:-${PROJECT_DIR}/model_pth}"
 # 选择可见物理卡，单卡建议设0或1；CUDA内部编号从0开始。
 export CUDA_VISIBLE_DEVICES="${CUDA_VISIBLE_DEVICES:-0}"
 # 与参考 EMCAD 习惯一致，完整控制台日志统一位于根 logs 下。
+export RUN_PURPOSE="${RUN_PURPOSE:-unspecified}"
 LOG_DIR="${LOG_DIR:-${PROJECT_DIR}/logs}"
 # 必须明确同意启动尚未验收的原生训练，防止误点脚本即消耗长时间GPU资源。
 if [[ "${ALLOW_UNVALIDATED_NATIVE_TRAIN:-0}" != 1 ]]; then
@@ -39,6 +40,10 @@ test -s "${CONFIG}"
 mkdir -p "${LOG_DIR}"
 LOG_FILE="$(mktemp "${LOG_DIR}/train_native_ct_$(date +%Y%m%d_%H%M%S)_XXXXXXXX.log")"
 STATUS_FILE="${LOG_FILE%.log}.exitcode"
+# 把日志、PID、退出码绝对路径传给 Python，权重目录元数据可以反向找到原始日志。
+export EXPERIMENT_LOG_FILE="$(realpath "$LOG_FILE")"
+export EXPERIMENT_PID_FILE="${EXPERIMENT_LOG_FILE%.log}.pid"
+export EXPERIMENT_EXITCODE_FILE="${EXPERIMENT_LOG_FILE%.log}.exitcode"
 # nohup 包装真实训练进程，日志保留退出码；启动成功不等于训练完成。
 nohup bash -c '
   printf "[INFO] CONFIG=%s\n[INFO] DATA_ROOT=%s\n[INFO] PRETRAINED_DIR=%s\n[INFO] OUTPUT_ROOT=%s\n" "$2" "$DATA_ROOT" "$PRETRAINED_DIR" "$OUTPUT_ROOT"

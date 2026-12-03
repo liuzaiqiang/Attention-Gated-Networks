@@ -51,6 +51,10 @@ cd "${PROJECT_DIR}"
 mkdir -p "${LOG_DIR}"
 LOG_FILE="$(mktemp "${LOG_DIR}/synapse_seed_${SEED}_$(date +%Y%m%d_%H%M%S)_XXXXXXXX.log")"
 STATUS_FILE="${LOG_FILE%.log}.exitcode"
+# 把日志、PID、退出码绝对路径传给 Python，权重目录元数据可以反向找到原始日志。
+export EXPERIMENT_LOG_FILE="$(realpath "$LOG_FILE")"
+export EXPERIMENT_PID_FILE="${EXPERIMENT_LOG_FILE%.log}.pid"
+export EXPERIMENT_EXITCODE_FILE="${EXPERIMENT_LOG_FILE%.log}.exitcode"
 # 仅队列内部传递本次日志的确切路径，不扫描历史日志或猜测最新权重。
 if (( WAIT_FOR_TRAIN )) && [[ -n "${QUEUE_TRAIN_LOG_REF:-}" ]]; then
   printf '%s\n' "$LOG_FILE" > "$QUEUE_TRAIN_LOG_REF"

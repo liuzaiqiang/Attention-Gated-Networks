@@ -5,7 +5,9 @@ from datetime import datetime
 from pathlib import Path
 import torch
 from models.synapse_attention_unet import SynapseAttentionUNet
-from utils.synapse_data import read_list
+from utils.synapse_data import read_list, CLASSES
+from project_paths import PROJECT_ROOT
+from utils.run_metadata import collect_runtime, model_info, sha256_file, write_metadata
 from utils.synapse_evaluation import evaluate_synapse
 
 
@@ -45,6 +47,7 @@ def main():
     p.add_argument("--list-dir", default=None)
     p.add_argument("--expected-seed", type=int, default=None)
     args = p.parse_args()
+    print('[STARTUP_ARGS]', json.dumps(vars(args), ensure_ascii=False, indent=2), flush=True)
     ckpt = resolve_checkpoint(args.checkpoint, args.run_dir)
     config_path = Path(args.train_config).expanduser().resolve(strict=True) if args.train_config else ckpt.parent / "config.json"
     config = json.loads(config_path.read_text(encoding="utf-8"))
@@ -67,9 +70,21 @@ def main():
     state = torch.load(str(ckpt), map_location="cpu", weights_only=True)
     net.load_state_dict(state, strict=True)
     net.eval()
-    result = evaluate_synapse(net, vol_root, names, size, full=True)
     output = ckpt.parent / "test_results" / datetime.now().strftime("%Y%m%d%H%M%S")
     output.mkdir(parents=True, exist_ok=False)
+    # 独立测试在实际推理之前持久化所选权重、训练配置快照和评价环境，失败也有追溯依据。
+    write_metadata(output / "test_config.json", {
+        "stage":"test", "cli_args":vars(args), "checkpoint":str(ckpt),
+        "checkpoint_sha256":sha256_file(ckpt), "checkpoint_bytes":ckpt.stat().st_size,
+        "train_config_path":str(config_path), "train_config_sha256":sha256_file(config_path),
+        "train_config_snapshot":config, "list_dir":str(list_dir), "volume_root":str(vol_root),
+        "test_list_sha256":sha256_file(list_dir/"test_vol.txt"), "test_cases":names,
+        "seed":config["seed"], "image_size":size, "feature_scale":scale,
+        "class_names":["background",*CLASSES], "metric_policy":"emcad_legacy",
+        "distance_unit":"voxel", "selection_protocol":"same_12_cases_not_independent_test",
+        "model":model_info(net), "runtime":collect_runtime(PROJECT_ROOT,torch)
+    },"TEST_CONFIG")
+    result = evaluate_synapse(net, vol_root, names, size, full=True)
     result.update(checkpoint=str(ckpt), train_config=str(config_path), seed=config["seed"],
                   selection_protocol="same_12_cases_not_independent_test")
     (output / "metrics.json").write_text(json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False)+"\n", encoding="utf-8")
