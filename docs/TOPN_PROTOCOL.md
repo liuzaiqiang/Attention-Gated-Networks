@@ -12,3 +12,5 @@ TOPN_ENABLED=1，TOPN_SIZE=6，TOPN_DICE_THRESHOLD=0（百分比，原生无既�
 validation_metrics.csv 记录每轮排名 Dice；topn_history.csv 与 topn_history.jsonl 记录所有入榜，包括之后淘汰的候选；topn_manifest.json 保存当前榜单。日志还包括各病例指标和 EVAL_READONLY PASS 摘要。
 ## 验收
 新增 tests/test_topn_selection.py 和 tests/test_readonly_evaluation.py，分别用模拟权重测试排名逻辑和小型 BN 网络检查评估状态。真实原生数据、GPU、Synapse 仍未验收；不能宣称已有12病例无更新运行证据。原生训练启动保护保持启用。
+
+本地新增单元测试4项实际 PASS，四份 Python 文件 Git Blob 与远程一致；详细验收边界见 SMOKE_TEST_REPORT.md。

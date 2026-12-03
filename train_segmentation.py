@@ -79,7 +79,7 @@ def train(arguments):
 
         # 保留作者原生验证损失与可视化，同时用只读防护确保参数和 BN 状态不变。
         with readonly_evaluation(model.net):
-            # 只读取独立验证集，测试集不得在训练循环内参与评价或模型选择。
+            # 本段历史验证只读独立 validation；后续 TopN 入榜后允许只读 test，test 不参与排名。
             for loader, split in [(valid_loader, 'validation')]:
                 for epoch_iter, (images, labels) in tqdm(enumerate(loader, 1), total=len(loader)):
                     # Make a forward pass with the model
