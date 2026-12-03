@@ -26,22 +26,24 @@ class SeedQueueTests(unittest.TestCase):
 set -eu
 seed=""
 phase=train
+run=""
 while (( $# )); do
   case "$1" in
     test_synapse.py) phase=test ;;
     --seed|--expected-seed) seed="$2"; shift ;;
+    --run-dir) run="$2"; shift ;;
   esac
   shift
 done
 if [[ "$phase" == test ]]; then
+  printf "%s\\n" "$run" >> "$EVENTS.test_runs"
   printf 'TEST_START %s\\n' "$seed" >> "$EVENTS"
   sleep "${FAKE_TEST_DELAY:-0.1}"
   printf 'TEST_END %s\\n' "$seed" >> "$EVENTS"
   if [[ "$seed" == "${FAIL_TEST_SEED:-none}" ]]; then exit 8; fi
   exit 0
 fi
-run="$(dirname "$EVENTS")/run_$seed"
-mkdir -p "$run"
+run="$(mktemp -d "$(dirname "$EVENTS")/run_${seed}_XXXXXXXX")"
 printf '[RUN] %s\\n' "$run"
 printf 'START %s\\n' "$seed" >> "$EVENTS"
 sleep "${FAKE_DELAY:-0.1}"
@@ -82,6 +84,23 @@ if [[ "$seed" == "${FAIL_SEED:-none}" ]]; then exit 7; fi
         self.assertEqual(len(list(self.logs.glob('synapse_seed_*.log'))),3)
         self.assertEqual(len(list(self.logs.glob('test_synapse_seed_*.log'))),3)
         self.assertIn('5678\ttrain\tSUCCESS\t0',(folder/'summary.tsv').read_text())
+
+    def test_repeated_seed_runs_independently(self):
+        folder=self.submit(2222,2222,3407,2222)
+        self.assertEqual(self.finished(folder),0)
+        expected=[]
+        for seed in (2222,2222,3407,2222):
+            expected.extend([f'START {seed}',f'END {seed}',f'TEST_START {seed}',f'TEST_END {seed}'])
+        self.assertEqual(self.events(),expected)
+        refs=sorted(folder.glob('job_*.train_log'))
+        self.assertEqual(len(refs),4)
+        logs=[Path(ref.read_text().strip()) for ref in refs]
+        self.assertEqual(len(set(logs)),4)
+        runs=[next(line[6:] for line in log.read_text().splitlines() if line.startswith('[RUN] ')) for log in logs]
+        self.assertEqual(len(set(runs)),4)
+        self.assertEqual((self.root/'events.test_runs').read_text().splitlines(),runs)
+        rows=(folder/'summary.tsv').read_text().splitlines()
+        self.assertEqual([row.split('\t')[-1] for row in rows[1:]],['1','2','3','4'])
 
     def test_stop_on_failure(self):
         folder=self.submit(1,2,3,FAIL_SEED='2')
@@ -124,7 +143,7 @@ if [[ "$seed" == "${FAIL_SEED:-none}" ]]; then exit 7; fi
         self.assertEqual(status.read_text().strip(),'0')
 
     def test_reject_invalid_input(self):
-        for args in (['acdc','1'],['synapse','-1'],['synapse','1','01'],['synapse','4294967296']):
+        for args in (['acdc','1'],['synapse','-1'],['synapse','4294967296']):
             result=subprocess.run(['bash',str(ROOT/'sh/run_seed_queue.sh'),*args],env=self.env,
                                   capture_output=True,text=True,timeout=5)
             self.assertEqual(result.returncode,2,args)

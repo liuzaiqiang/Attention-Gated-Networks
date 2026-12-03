@@ -28,16 +28,13 @@ if [[ "$DATASET" != synapse ]]; then
 fi
 case "$CONTINUE_ON_ERROR" in 0|1) ;; *) echo '[ERROR] CONTINUE_ON_ERROR must be 0 or 1' >&2; exit 2;; esac
 case "$RUN_MODE" in train|preflight) ;; *) echo '[ERROR] RUN_MODE must be train or preflight' >&2; exit 2;; esac
-# NumPy 的随机种子允许 0..2^32-1；启动前验证整个列表并规范十进制，拒绝重复值。
+# NumPy 的随机种子允许 0..2^32-1；启动前验证整个列表并规范十进制；重复种子按输入顺序作为独立任务执行。
 SEEDS=()
-declare -A SEEN=()
 for seed in "$@"; do
   if [[ ! "$seed" =~ ^[0-9]{1,10}$ ]] || (( 10#$seed > 4294967295 )); then
     echo "[ERROR] Invalid seed: $seed" >&2; exit 2
   fi
   seed=$((10#$seed))
-  if [[ -n "${SEEN[$seed]:-}" ]]; then echo "[ERROR] Duplicate seed: $seed" >&2; exit 2; fi
-  SEEN[$seed]=1
   SEEDS+=("$seed")
 done
 case "$QUEUE_TEST_ENABLED" in 0|1) ;; *) echo "[ERROR] QUEUE_TEST_ENABLED must be 0 or 1" >&2; exit 2;; esac
@@ -65,8 +62,9 @@ fi
 : "${QUEUE_DIR:?internal worker requires QUEUE_DIR}"
 ACTIVE_PID=""
 ACTIVE_SEED=""
+ACTIVE_INDEX=0
 trap 'rc=$?; printf "%s\n" "$rc" > "$QUEUE_DIR/exitcode"' EXIT
-printf 'seed\tmode\tstatus\texit_code\n' > "$QUEUE_DIR/summary.tsv"
+printf 'seed\tmode\tstatus\texit_code\tqueue_index\n' > "$QUEUE_DIR/summary.tsv"
 # 同一项目同一 CUDA 标识只允许一个真实训练队列；锁持有到所有种子结束。
 if [[ "$RUN_MODE" == train ]]; then
   LOCK_ROOT="${QUEUE_LOCK_ROOT:-${PROJECT_DIR}/logs/.seed_queue_locks}"
@@ -83,7 +81,7 @@ stop_queue() {
   if [[ -n "$ACTIVE_PID" ]]; then
     kill -TERM -- "-$ACTIVE_PID" 2>/dev/null || kill -TERM "$ACTIVE_PID" 2>/dev/null || true
     wait "$ACTIVE_PID" 2>/dev/null || true
-    printf '%s\t%s\tCANCELLED\t%s\n' "$ACTIVE_SEED" "$RUN_MODE" "$rc" >> "$QUEUE_DIR/summary.tsv"
+    printf '%s\t%s\tCANCELLED\t%s\t%s\n' "$ACTIVE_SEED" "$RUN_MODE" "$rc" "$ACTIVE_INDEX" >> "$QUEUE_DIR/summary.tsv"
   fi
   echo "[QUEUE CANCELLED] exit=$rc"
   exit "$rc"
@@ -93,11 +91,15 @@ trap 'stop_queue 143' TERM
 cd "$PROJECT_DIR"
 echo "[QUEUE] dataset=$DATASET seeds=${SEEDS[*]} mode=$RUN_MODE purpose=$RUN_PURPOSE continue_on_error=$CONTINUE_ON_ERROR"
 FAILED=0
+QUEUE_INDEX=0
 for seed in "${SEEDS[@]}"; do
+  QUEUE_INDEX=$((QUEUE_INDEX + 1))
+  ACTIVE_INDEX="$QUEUE_INDEX"
   ACTIVE_SEED="$seed"
-  echo "[QUEUE START] seed=$seed time=$(date '+%F %T')" 
+  echo "[QUEUE START] index=$QUEUE_INDEX seed=$seed time=$(date '+%F %T')" 
   ACTIVE_PHASE=train
-  TRAIN_LOG_REF="$QUEUE_DIR/seed_${seed}.train_log"
+  # 使用队列位置而非种子作为唯一标识，重复 seed 不覆盖前一次日志引用。
+  TRAIN_LOG_REF="$QUEUE_DIR/job_${QUEUE_INDEX}_seed_${seed}.train_log"
   # 启动同一份单次脚本，传递 SEED 和已有环境变量；--queue-wait 只改变等待行为，不复制训练逻辑。
   SEED="$seed" QUEUE_TRAIN_LOG_REF="$TRAIN_LOG_REF" setsid bash "$LAUNCHER" --queue-wait &
   ACTIVE_PID=$!
@@ -124,13 +126,13 @@ for seed in "${SEEDS[@]}"; do
         if (( ${#run_paths[@]} != 1 )) || [[ ! -d "${run_paths[0]:-}" ]]; then
           rc=3
         else
-          echo "[QUEUE TEST START] seed=$seed run=${run_paths[0]}"
+          echo "[QUEUE TEST START] index=$QUEUE_INDEX seed=$seed run=${run_paths[0]}"
           # 清空手动 checkpoint/config 覆盖，保证使用当前 seed 的真实训练产物。
           SEED="$seed" CKPT="" TRAIN_CONFIG="" TEST_RUN_DIR="${run_paths[0]}" setsid bash "$TEST_LAUNCHER" --queue-wait &
           ACTIVE_PID=$!
           if wait "$ACTIVE_PID"; then rc=0; else rc=$?; fi
           ACTIVE_PID=""
-          echo "[QUEUE TEST END] seed=$seed exit=$rc"
+          echo "[QUEUE TEST END] index=$QUEUE_INDEX seed=$seed exit=$rc"
         fi
       fi
     fi
@@ -139,8 +141,8 @@ for seed in "${SEEDS[@]}"; do
   ACTIVE_PID=""
   ACTIVE_SEED=""
   ACTIVE_PHASE=""
-  printf '%s\t%s\t%s\t%s\n' "$seed" "$RUN_MODE" "$state" "$rc" >> "$QUEUE_DIR/summary.tsv"
-  echo "[QUEUE END] seed=$seed status=$state exit=$rc time=$(date '+%F %T')"
+  printf '%s\t%s\t%s\t%s\t%s\n' "$seed" "$RUN_MODE" "$state" "$rc" "$QUEUE_INDEX" >> "$QUEUE_DIR/summary.tsv"
+  echo "[QUEUE END] index=$QUEUE_INDEX seed=$seed status=$state exit=$rc time=$(date '+%F %T')"
   if (( rc != 0 )) && [[ "$CONTINUE_ON_ERROR" == 0 ]]; then
     echo '[QUEUE STOP] failure; remaining seeds were not started'
     exit "$rc"
