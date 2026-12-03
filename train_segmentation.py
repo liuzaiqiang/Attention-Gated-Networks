@@ -11,6 +11,9 @@ from utils.error_logger import ErrorLogger
 
 from models import get_model
 from native_run import claim_training_config
+from utils.topn_selection import TopN
+from utils.native_volume_evaluation import evaluate_native, save_weights
+from utils.readonly_evaluation import readonly_evaluation
 
 def train(arguments):
 
@@ -51,6 +54,13 @@ def train(arguments):
     visualizer = Visualiser(json_opts.visualisation, save_dir=model.save_dir)
     error_logger = ErrorLogger()
 
+    # TopN 排名只读取独立 validation 病例；原生 test 仅在入榜后完整评价，绝不反馈给优化器或 scheduler。
+    topn = TopN(model.save_dir, train_opts.topn_enabled, train_opts.topn_size, train_opts.topn_dice_threshold)
+    aug = getattr(json_opts.augmentation, arch_type)
+    def evaluate(split, full=False):
+        return evaluate_native(model.net, ds_path, split, aug.patch_size, aug.scale_size,
+                               json_opts.model.output_nc, full=full)
+
     # Training Function
     model.set_scheduler(train_opts)
     for epoch in range(model.which_epoch, train_opts.n_epochs):
@@ -67,22 +77,21 @@ def train(arguments):
             errors = model.get_current_errors()
             error_logger.update(errors, split='train')
 
-        # 只读取独立验证集，测试集不得在训练循环内参与评价或模型选择。
-        for loader, split in [(valid_loader, 'validation')]:
-            for epoch_iter, (images, labels) in tqdm(enumerate(loader, 1), total=len(loader)):
-
-                # Make a forward pass with the model
-                model.set_input(images, labels)
-                model.validate()
-
-                # Error visualisation
-                errors = model.get_current_errors()
-                stats = model.get_segmentation_stats()
-                error_logger.update({**errors, **stats}, split=split)
-
-                # Visualise predictions
-                visuals = model.get_current_visuals()
-                visualizer.display_current_results(visuals, epoch=epoch, save_result=False)
+        # 保留作者原生验证损失与可视化，同时用只读防护确保参数和 BN 状态不变。
+        with readonly_evaluation(model.net):
+            # 只读取独立验证集，测试集不得在训练循环内参与评价或模型选择。
+            for loader, split in [(valid_loader, 'validation')]:
+                for epoch_iter, (images, labels) in tqdm(enumerate(loader, 1), total=len(loader)):
+                    # Make a forward pass with the model
+                    model.set_input(images, labels)
+                    model.validate()
+                    # Error visualisation
+                    errors = model.get_current_errors()
+                    stats = model.get_segmentation_stats()
+                    error_logger.update({**errors, **stats}, split=split)
+                    # Visualise predictions
+                    visuals = model.get_current_visuals()
+                    visualizer.display_current_results(visuals, epoch=epoch, save_result=False)
 
         # Update the plots
         for split in ['train', 'validation']:
@@ -90,9 +99,12 @@ def train(arguments):
             visualizer.print_current_errors(epoch, error_logger.get_errors(split), split_name=split)
         error_logger.reset()
 
-        # Save the model parameters
-        if epoch % train_opts.save_epoch_freq == 0:
-            model.save(epoch)
+        # 每轮只在完整 validation 上计算 Dice；若达门槛且入榜，才完整评价 test。
+        rank = evaluate('validation')['mean_dice']
+        print('[TOPN RANK] epoch=', epoch + 1, 'validation_dice=', rank, flush=True)
+        topn.observe(epoch + 1, rank, lambda: evaluate('test', full=True),
+                     lambda path: save_weights(model.net, path))
+        # 不再额外保存周期 pth：启用时仅保留动态前 N，关闭时只保存 best.pth。
 
         # Update the model learning rate
         model.update_learning_rate()

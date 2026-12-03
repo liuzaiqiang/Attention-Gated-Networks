@@ -9,9 +9,26 @@ PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 export DATA_ROOT="${DATA_ROOT:-${PROJECT_DIR}/../../../../data}"
 # 预训练资源根目录，默认从项目根上溯四级进入 pretrained_pth。它不是本次训练生成的分割模型权重目录。原始 Attention U-Net 本身没有强制 ImageNet 预训练编码器，未指定预训练时保留作者初始化。显式相对权重路径在此根解析，绝对路径保留；文件不存在立即报错，不应偷偷切换随机初始化。
 export PRETRAINED_DIR="${PRETRAINED_DIR:-${PROJECT_DIR}/../../../../pretrained_pth}"
-# 使用已激活环境的解释器，不擅自修改 Conda 环境；允许指定绝对路径。
-# 指定实际解释器，默认使用 PATH 上的 python。请先 conda activate AttentionUNet，再启动本脚本，或把解释器设置为独立环境的绝对路径。不同 Python/PyTorch 版本可能导致导入、CUDA 和张量接口差异，不能仅看命令是否能启动。该预检只依赖标准库，不验证模型训练环境。
-PYTHON_BIN="${PYTHON_BIN:-python}"
+# 多服务器配置：CONDA_BASE 是 Conda 根目录；CONDA_ENV_PREFIX 是本模型环境的完整路径。
+# 默认以用户给出的服务器为例，环境名改为当前模型 AttentionUNet 而非 transunet。
+# 可在脚本前显式设置这两个变量，避免修改每台服务器的项目代码；不存在则立即报错，不回退到系统 Python。
+CONDA_BASE="${CONDA_BASE-/home/mlf/anaconda3}"
+CONDA_ENV_PREFIX="${CONDA_ENV_PREFIX-${CONDA_BASE}/envs/AttentionUNet}"
+test -f "${CONDA_BASE}/etc/profile.d/conda.sh"
+test -x "${CONDA_ENV_PREFIX}/bin/python"
+set +u
+source "${CONDA_BASE}/etc/profile.d/conda.sh"
+conda activate "${CONDA_ENV_PREFIX}"
+set -u
+export CONDA_BASE CONDA_ENV_PREFIX PYTHONNOUSERSITE=1
+# 使用精确的环境解释器，nohup 子进程继承激活后的环境；不允许误用其他环境的 Python。
+PYTHON_BIN="${CONDA_ENV_PREFIX}/bin/python"
+# 动态榜单：1 启用 TopN，0 仅保存严格刷新验证 Dice 的 best.pth，不额外测试。
+export TOPN_ENABLED="${TOPN_ENABLED:-1}"
+# 动态榜单容量，默认参考 EMCAD Shell 的6；支持任意正整数，满榜后只允许严格超过末位。
+export TOPN_SIZE="${TOPN_SIZE:-6}"
+# 验证 Dice 百分比门槛，原生3D无可靠参考阈值故默认0；84.10 表示84.10%，不是0.841。
+export TOPN_DICE_THRESHOLD="${TOPN_DICE_THRESHOLD:-0}"
 # 原生三维配置文件，预检不覆盖它；实际配置写入独立实验目录。
 # 原作者配置 JSON 的输入位置，默认选择 multi attention deep supervision 三维变体。训练尺寸、通道、类别、损失、优化器、学习率等均以配置及实际读取它们的 Python 代码为依据。不要通过简单改变 tensor_dim 使该原生网络冒充二维 Attention U-Net；配置预检不会覆盖源文件。
 CONFIG="${CONFIG:-${PROJECT_DIR}/configs/config_unet_ct_multi_att_dsv.json}"
@@ -33,6 +50,7 @@ STATUS_FILE="${LOG_FILE%.log}.exitcode"
 # nohup 忽略挂断信号，stdin 指向 /dev/null，后台进程不依赖 SSH 会话。
 nohup bash -c '
   printf "[INFO] DATA_ROOT=%s\n[INFO] PRETRAINED_DIR=%s\n[INFO] PYTHON_BIN=%s\n[INFO] CONFIG=%s\n[INFO] OUTPUT_ROOT=%s\n" "$DATA_ROOT" "$PRETRAINED_DIR" "$1" "$2" "$3"
+  printf "[INFO] CONDA_BASE=%s\n[INFO] CONDA_ENV_PREFIX=%s\n[INFO] TOPN_ENABLED=%s\n[INFO] TOPN_SIZE=%s\n[INFO] TOPN_DICE_THRESHOLD=%s\n" "$CONDA_BASE" "$CONDA_ENV_PREFIX" "$TOPN_ENABLED" "$TOPN_SIZE" "$TOPN_DICE_THRESHOLD"
   "$1" -u native_run.py --config "$2" --output-root "$3"
   rc=$?
   printf "%s\n" "$rc" > "$4"

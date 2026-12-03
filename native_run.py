@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import re
 from project_paths import PROJECT_ROOT, resolve_data_path, resolve_pretrained_path
+from utils.topn_selection import validate_topn
 
 
 def safe(value):
@@ -39,6 +40,17 @@ def verify_native_layout(root):
     return counts
 
 
+def topn_settings(training):
+    enabled = int(os.environ.get("TOPN_ENABLED", training.get("topn_enabled", 1)))
+    size = int(os.environ.get("TOPN_SIZE", training.get("topn_size", 6)))
+    threshold = float(os.environ.get("TOPN_DICE_THRESHOLD", training.get("topn_dice_threshold", 0.0)))
+    # 配置归档必须为有限数值，即使开关关闭也不能将 NaN 写进 JSON。
+    validate_topn(enabled, size, threshold)
+    if not 0 <= threshold <= 100 or size < 1:
+        raise ValueError("Invalid TopN size or threshold")
+    return {"topn_enabled": enabled, "topn_size": size, "topn_dice_threshold": threshold}
+
+
 def prepare(config_path, output_root):
     """预留原生配置的独立实验目录，保存可追溯的原始配置及有效路径。"""
     raw = Path(config_path).read_bytes()
@@ -48,6 +60,7 @@ def prepare(config_path, output_root):
         raise ValueError("This preflight supports only the author's native 3D segmentation configuration")
     if not model["isTrain"] or model["continue_train"]:
         raise ValueError("This preflight reserves a fresh training run, not inference or resume")
+    training.update(topn_settings(training))
     root = resolve_data_path(config["data_path"][training["arch_type"]])
     counts = verify_native_layout(root)
     config["data_path"][training["arch_type"]] = str(root)
@@ -58,7 +71,9 @@ def prepare(config_path, output_root):
              "img_" + safe(size), "batch_" + safe(training["batchSize"]),
              "epochs_" + safe(training["n_epochs"]), "lr_" + safe(model["lr_rate"]),
              "feature_scale_" + safe(model["feature_scale"]), "loss_" + safe(model["criterion"]),
-             "classes_" + safe(model.get("output_nc", "na")), "wd_" + safe(model.get("l2_reg_weight", "na")))
+             "classes_" + safe(model.get("output_nc", "na")), "wd_" + safe(model.get("l2_reg_weight", "na")),
+             "topn_" + safe(training["topn_size"] if training["topn_enabled"] else "off"),
+             "topn_threshold_" + safe(training["topn_dice_threshold"]))
     base = Path(output_root).expanduser().resolve().joinpath(*parts)
     stamp = datetime.now().strftime("%Y%m%d%H%M%S")
     for index in range(10000):
@@ -90,14 +105,17 @@ def claim_training_config(config_path, output_root=None):
     model, training = config["model"], config["training"]
     # 旧的恢复训练、其他模型或诊断入口不擅自重定向；本函数只管理原生新建分割实验。
     if not model["isTrain"] or model["continue_train"]:
-        return source
+        raise ValueError("TopN native training requires fresh training config; resume is not supported")
     if model["type"] != "seg" or model["tensor_dim"] != "3D" or training["arch_type"] != "acdc_sax":
-        return source
+        raise ValueError("Only native 3D segmentation is implemented; Synapse is not implemented")
     if source.name == "config.json" and (source.parent / "preflight.json").is_file():
         run = source.parent
         expected = (Path(model["checkpoints_dir"]) / model["experiment_name"]).resolve()
         if expected != run:
             raise ValueError("Prepared configuration directory does not match checkpoint directory")
+        settings = topn_settings(training)
+        if any(training.get(k) != v for k,v in settings.items()):
+            raise ValueError("TopN settings differ from prepared config; prepare a new run")
         preflight = json.loads((run / "preflight.json").read_text(encoding="utf-8"))
         if preflight.get("effective_config_sha256") != hashlib.sha256(source.read_bytes()).hexdigest():
             raise ValueError("Prepared config changed or predates integrity check; prepare a new run from original_config.json")

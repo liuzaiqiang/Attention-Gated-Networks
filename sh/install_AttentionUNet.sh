@@ -9,7 +9,7 @@ SCRIPT_PATH="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SO
 PROJECT_DIR="$(cd "$(dirname "${SCRIPT_PATH}")/.." && pwd)"
 # CONDA_BASE 可由调用者显式给定，也可从已经激活的 conda 查询；不得假设 /root/miniconda3。
 # 必须在 nohup 前解析，避免后台非交互 Bash 不包含 conda shell 函数。
-CONDA_BASE="${CONDA_BASE:-}"
+CONDA_BASE="${CONDA_BASE-/home/mlf/anaconda3}"
 if [[ -z "${CONDA_BASE}" ]]; then
   CONDA_BASE="$(conda info --base)"
 fi
@@ -18,6 +18,8 @@ export CONDA_BASE
 # ENV_NAME 默认 AttentionUNet，独立隔离依赖，不覆盖已存在的同名环境。
 # 脚本对已存在环境直接退出，防止破坏正在训练的任务；失败留下的部分环境也不会自动删除。
 export ENV_NAME="${ENV_NAME:-AttentionUNet}"
+# 安装环境的完整路径可独立配置；安装器创建并激活该 prefix，不预先激活尚不存在的环境。
+export CONDA_ENV_PREFIX="${CONDA_ENV_PREFIX-${CONDA_BASE}/envs/${ENV_NAME}}"
 # Python 3.9 + torch 1.13.1/cu117 是针对 Ampere 与历史代码选定的兼容候选，而非原论文精确版本。
 # 不安装最新 PyTorch，不强行匹配 EMCAD；安装后必须执行真实 GPU 前反向检查。
 export PYTHON_VERSION="${PYTHON_VERSION:-3.9}"
@@ -48,14 +50,14 @@ set +u
 source "${CONDA_BASE}/etc/profile.d/conda.sh"
 set -u
 ENV_LIST="$(conda env list --json)"
-if "${CONDA_BASE}/bin/python" -c 'import json,sys,pathlib; sys.exit(0 if any(pathlib.Path(p).name==sys.argv[2] for p in json.loads(sys.argv[1])["envs"]) else 1)' "${ENV_LIST}" "${ENV_NAME}"; then
+if [[ -e "${CONDA_ENV_PREFIX}" ]] || "${CONDA_BASE}/bin/python" -c 'import json,sys,pathlib; sys.exit(0 if any(pathlib.Path(p).resolve()==pathlib.Path(sys.argv[2]).resolve() for p in json.loads(sys.argv[1])["envs"]) else 1)' "${ENV_LIST}" "${CONDA_ENV_PREFIX}"; then
   echo "[ERROR] existing environment: ${ENV_NAME}; not modified" >&2
   exit 2
 fi
 echo '[STEP 1] create isolated conda environment'
-conda create -y -n "${ENV_NAME}" "python=${PYTHON_VERSION}" pip
+conda create -y --prefix "${CONDA_ENV_PREFIX}" "python=${PYTHON_VERSION}" pip
 set +u
-conda activate "${ENV_NAME}"
+conda activate "${CONDA_ENV_PREFIX}"
 set -u
 unset PYTHONPATH PYTHONHOME PIP_EXTRA_INDEX_URL PIP_FIND_LINKS PIP_NO_INDEX PIP_CONSTRAINT PIP_REQUIREMENT
 export PYTHONNOUSERSITE=1 MPLBACKEND=Agg PIP_CONFIG_FILE=/dev/null
@@ -98,4 +100,4 @@ print('synthetic CUDA attention network forward/backward passed; real data not t
 PY
 python -m pip freeze > "${RUN_LOG_DIR}/pip-freeze.txt"
 conda list --explicit > "${RUN_LOG_DIR}/conda-explicit.txt"
-echo "[SUCCESS] conda activate ${ENV_NAME}; real data acceptance still required"
+echo "[SUCCESS] conda activate ${CONDA_ENV_PREFIX}; real data acceptance still required"
