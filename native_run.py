@@ -56,7 +56,8 @@ def prepare(config_path, output_root):
     parts = ("native_3d", "dataset_" + safe(root.name), "model_" + safe(model["model_type"]),
              "img_" + safe(size), "batch_" + safe(training["batchSize"]),
              "epochs_" + safe(training["n_epochs"]), "lr_" + safe(model["lr_rate"]),
-             "feature_scale_" + safe(model["feature_scale"]), "loss_" + safe(model["criterion"]))
+             "feature_scale_" + safe(model["feature_scale"]), "loss_" + safe(model["criterion"]),
+             "classes_" + safe(model.get("output_nc", "na")), "wd_" + safe(model.get("l2_reg_weight", "na")))
     base = Path(output_root).expanduser().resolve().joinpath(*parts)
     stamp = datetime.now().strftime("%Y%m%d%H%M%S")
     for index in range(10000):

@@ -2,17 +2,24 @@
 # 此脚本只执行原生3D配置预检，不启动训练。
 set -euo pipefail
 # 根据脚本自身定位项目根，不依赖启动终端所在目录。
+# 项目根目录是所有默认路径的计算基准。不能用当前终端工作目录代替项目目录，因为从服务器其他位置调用脚本时，当前工作目录会改变。通过 BASH_SOURCE 定位本脚本，再进入其父目录，得到真实项目根目录。这个变量同时影响共享数据、预训练、输出和日志位置；移动整个项目后，默认资源位置会随之变化。
 PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # 数据和预训练文件默认位于项目根上四级，支持环境变量覆盖，不修改共享资源。
+# 公共数据集根目录，默认从项目根上溯四层后进入 data。配置中 ken_abdominal_ct 等相对路径会在这个根目录下解析。若你的服务器公共目录不在该位置，可在启动命令前显式赋值；不要复制一份数据到项目内，也不要让训练过程移动或删除公共数据。预检只核对文件布局，不证明患者级划分或医学内容有效。
 export DATA_ROOT="${DATA_ROOT:-${PROJECT_DIR}/../../../../data}"
+# 预训练资源根目录，默认从项目根上溯四级进入 pretrained_pth。它不是本次训练生成的分割模型权重目录。原始 Attention U-Net 本身没有强制 ImageNet 预训练编码器，未指定预训练时保留作者初始化。显式相对权重路径在此根解析，绝对路径保留；文件不存在立即报错，不应偷偷切换随机初始化。
 export PRETRAINED_DIR="${PRETRAINED_DIR:-${PROJECT_DIR}/../../../../pretrained_pth}"
 # 使用已激活环境的解释器，不擅自修改 Conda 环境；允许指定绝对路径。
+# 指定实际解释器，默认使用 PATH 上的 python。请先 conda activate AttentionUNet，再启动本脚本，或把解释器设置为独立环境的绝对路径。不同 Python/PyTorch 版本可能导致导入、CUDA 和张量接口差异，不能仅看命令是否能启动。该预检只依赖标准库，不验证模型训练环境。
 PYTHON_BIN="${PYTHON_BIN:-python}"
 # 原生三维配置文件，预检不覆盖它；实际配置写入独立实验目录。
+# 原作者配置 JSON 的输入位置，默认选择 multi attention deep supervision 三维变体。训练尺寸、通道、类别、损失、优化器、学习率等均以配置及实际读取它们的 Python 代码为依据。不要通过简单改变 tensor_dim 使该原生网络冒充二维 Attention U-Net；配置预检不会覆盖源文件。
 CONFIG="${CONFIG:-${PROJECT_DIR}/configs/config_unet_ct_multi_att_dsv.json}"
 # 权重及运行配置目录与公共预训练目录分离，Python 根据核心超参数构建层级。
+# 训练产物根目录，默认项目内 model_pth。native_run 根据数据集、模型变体、尺寸、batch、epoch、学习率、feature_scale、损失、类别数及权重衰减生成层级，再追加唯一时间标识。预检阶段只保存配置和预检记录，不生成已训练权重；正式训练需要使用相应有效配置。
 OUTPUT_ROOT="${OUTPUT_ROOT:-${PROJECT_DIR}/model_pth}"
 # 日志和 PID 集中存放于项目根 logs/；每次启动使用独立名称，避免覆盖。
+# 集中日志目录，默认项目根 logs，避免终端关闭导致日志丢失。每次运行使用 mktemp 分配独立文件名，PID 和退出码与日志同名配对。后台启动成功不代表任务成功，必须等待 exitcode 文件生成并核对实际内容。输出日志可能含服务器路径，请注意共享时脱敏。
 LOG_DIR="${LOG_DIR:-${PROJECT_DIR}/logs}"
 cd "${PROJECT_DIR}"
 command -v "${PYTHON_BIN}" >/dev/null

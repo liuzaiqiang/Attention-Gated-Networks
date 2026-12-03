@@ -14,3 +14,6 @@ DATA_ROOT=/实际共享数据根 PRETRAINED_DIR=/实际共享预训练根 bash s
 ## 原作者历史入口，仅供了解
 原训练命令 python train_segmentation.py -c <run>/config.json 会启动完整训练，因此在 GPU、数据、指标和实际模型验收之前不要直接执行。原 validation.py -c <inference-config.json> 只使用 validation，要求 isTrain=false 并指定 checkpoint 的绝对路径或非负 epoch，现有指标和物理空间写入仍不满足正式评价要求。
 当前没有通过验收的 Synapse/ColonDB 训练、验证、测试、断点恢复及效果图生成命令。不得使用普通 U-Net 代替注意力 U-Net。原生环境依赖 setup.py 包括历史 torchsample；优先在独立 Conda 环境解决依赖，不能直接污染现有 EMCAD 环境。未验证的依赖版本不写作已成功安装。
+
+## 独立 GPU 环境
+从已有 Conda base 执行 `bash sh/install_AttentionUNet.sh`。默认后台运行，查看打印的 install.log 与 exitcode。默认环境 AttentionUNet，Python 3.9、torch 1.13.1+cu117、torchvision 0.14.1+cu117。原作者未固定版本，故为 3090Ti 兼容候选，尚未在服务器安装或运行。安装后实际执行小尺寸三维模型前后向；不能代替真实数据验收。已有同名环境时拒绝改动。

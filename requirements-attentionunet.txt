@@ -1,0 +1,16 @@
+# 兼容候选，原 setup.py 未固定 PyTorch/Python；保留旧 NumPy 别名兼容性。
+numpy==1.23.5
+scipy==1.9.3
+scikit-image==0.19.3
+scikit-learn==1.2.2
+matplotlib==3.6.3
+pandas==1.5.3
+nibabel==4.0.2
+h5py==3.8.0
+Pillow==9.5.0
+opencv-python-headless==4.8.1.78
+SimpleITK==2.2.1
+tqdm==4.66.4
+visdom==0.2.4
+dominate==2.8.0
+six==1.16.0

@@ -1,4 +1,5 @@
 import os
+from project_paths import resolve_pretrained_path
 import numpy as np
 import utils.util as util
 from collections import OrderedDict
@@ -178,7 +179,7 @@ class FeedForwardClassifier(BaseModel):
         network_label = os.path.basename(network_filepath)
         epoch_label = network_label.split('_')[0]
         print('Loading the model {0} - epoch {1}'.format(network_label, epoch_label))
-        network.load_state_dict(torch.load(network_filepath), strict=strict)
+        network.load_state_dict(torch.load(str(resolve_pretrained_path(network_filepath)), map_location='cpu'), strict=strict)
 
     def update_state(self, epoch):
         pass
