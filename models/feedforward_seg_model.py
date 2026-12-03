@@ -37,7 +37,7 @@ class FeedForwardSegmentation(BaseModel):
         if not self.isTrain or opts.continue_train:
             self.path_pre_trained_model = opts.path_pre_trained_model
             if self.path_pre_trained_model:
-                self.load_network_from_path(self.net, self.path_pre_trained_model, strict=False)
+                self.load_network_from_path(self.net, self.path_pre_trained_model, strict=True)
                 self.which_epoch = int(0)
             else:
                 self.which_epoch = opts.which_epoch
@@ -82,10 +82,11 @@ class FeedForwardSegmentation(BaseModel):
         if split == 'train':
             self.prediction = self.net(Variable(self.input))
         elif split == 'test':
-            self.prediction = self.net(Variable(self.input, volatile=True))
-            # Apply a softmax and return a segmentation map
-            self.logits = self.net.apply_argmax_softmax(self.prediction)
-            self.pred_seg = self.logits.data.max(1)[1].unsqueeze(1)
+            # 现代 PyTorch 不再支持 volatile 的原有语义；显式关闭自动求导。
+            with torch.no_grad():
+                self.prediction = self.net(self.input)
+                self.logits = self.net.apply_argmax_softmax(self.prediction)
+                self.pred_seg = self.logits.argmax(dim=1, keepdim=True)
             
     def backward(self):
         self.loss_S = self.criterion(self.prediction, self.target)
@@ -115,6 +116,7 @@ class FeedForwardSegmentation(BaseModel):
         self.net.eval()
         self.forward(split='test')
 
+    @torch.no_grad()
     def validate(self):
         self.net.eval()
         self.forward(split='test')
@@ -128,7 +130,7 @@ class FeedForwardSegmentation(BaseModel):
         return OrderedDict(seg_stats)
 
     def get_current_errors(self):
-        return OrderedDict([('Seg_Loss', self.loss_S.data[0])
+        return OrderedDict([('Seg_Loss', self.loss_S.detach().item())
                             ])
 
     def get_current_visuals(self):

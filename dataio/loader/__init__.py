@@ -1,4 +1,5 @@
 import json
+from project_paths import resolve_data_path
 
 from dataio.loader.ukbb_dataset import UKBBDataset
 from dataio.loader.test_dataset import TestDataset
@@ -29,4 +30,4 @@ def get_dataset_path(dataset_name, opts):
     :param opts:
     """
 
-    return getattr(opts, dataset_name)
+    return str(resolve_data_path(getattr(opts, dataset_name)))

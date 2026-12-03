@@ -1,0 +1,2 @@
+# 公共目录与限制
+参考 EMCAD lib/project_paths.py 的项目根上四级。默认数据根 data，预训练根 pretrained_pth，可用 DATA_ROOT、PRETRAINED_DIR 覆盖。保留原配置末尾文件/目录名作为共享根相对路径；这不是已验证真实目录。原生 CT 加载器需要 train/validation/test 各有 image 和 label NIfTI，不能把 EMCAD 的 NPZ/H5 直接当成它。预训练路径函数新增但尚未接入全部模型加载入口。完整训练 checkpoint 不应当迁移到共享预训练目录。EMCAD Polyp 参考路径 data/polyp/target/<dataset>/train|val/images|masks；Synapse 参考 data/Synapse/train_npz、test_vol_h5、lists/lists_Synapse。没有读取真实文件，不声称划分和颜色已一致。

@@ -21,7 +21,9 @@ def validation(json_name):
     json_opts = json_file_to_pyobj(json_name)
     train_opts = json_opts.training
 
-    # Setup the NN Model
+    # 防止使用训练配置中的随机初始化模型冒充已训练权重。
+    if json_opts.model.isTrain or not (getattr(json_opts.model, 'path_pre_trained_model', None) or json_opts.model.which_epoch >= 0):
+        raise ValueError('Validation requires isTrain=false and an explicit checkpoint or nonnegative which_epoch')
     model = get_model(json_opts.model)
     save_directory = os.path.join(model.save_dir, train_opts.arch_type); mkdirfun(save_directory)
 
