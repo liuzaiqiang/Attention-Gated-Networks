@@ -1,4 +1,4 @@
-"""动态 TopN：只以验证 Dice 排名，测试指标仅用于记录；不依赖 PyTorch。"""
+"""仅 Synapse 专用动态 TopN：12病例 Dice 排名；不依赖 PyTorch。"""
 import csv
 import json
 import math
@@ -54,8 +54,8 @@ class TopN:
 
     def publish(self):
         atomic_json(self.manifest, {"enabled": self.enabled, "topn_size": self.size,
-            "dice_threshold_percent": self.threshold, "ranking_metric": "validation_dice_fraction",
-            "filename_metrics_split": "test", "entries": self.board,
+            "dice_threshold_percent": self.threshold, "ranking_metric": "test_vol_selection_dice_fraction",
+            "filename_metrics_split": "test_vol", "entries": self.board,
             "best_validation_dice": self.best if math.isfinite(self.best) else None})
 
     @staticmethod
