@@ -22,3 +22,6 @@ sh/prepare_native_ct.sh 改为 nohup 后台运行，独立日志、PID、退出�
 
 ## 多种子串行调度
 参考 EMCAD run_seed_queue.sh，新建 Synapse 专用后台队列，复用单次启动器的 --queue-wait 模式，按种子独立日志、真实退出状态串行运行。未修改模型、训练、评价、TopN或其他数据集。5项模拟 Shell 集成测试通过；真实 GPU/数据未运行。
+
+## 后台训练/测试统一
+新增 Synapse 独立测试及 nohup 启动器、种子队列等待独立测试、GPU标识队列锁。只复用已存在的模型和评价代码，未改训练超参数、网络、TopN机制及其他数据集。真实 GPU/数据未验收。

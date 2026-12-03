@@ -29,3 +29,6 @@ DATA_ROOT=/实际共享数据根 PRETRAINED_DIR=/实际共享预训练根 bash s
 
 ## Synapse 多种子队列
 新增 `sh/run_seed_queue.sh`，用法和日志见 [SEED_QUEUE.md](SEED_QUEUE.md)。默认后台预检；明确 `RUN_MODE=train bash sh/run_seed_queue.sh synapse 2222 3407 5678` 才启动训练队列。仅 Synapse，不扩展其他数据集。训练本身仍未完成真实 GPU/数据验收。
+
+## 独立 Synapse 测试与完整种子队列
+`CKPT=/绝对路径/权重.pth bash sh/start_test_synapse.sh` 后台测试，使用相邻训练配置、严格恢复网络，复用现有完整评价。`RUN_MODE=train bash sh/run_seed_queue.sh synapse 2222 3407 5678` 默认每个 seed 训练后复测榜首或 best.pth，训练与独立测试全部退出再启动下一 seed。`QUEUE_TEST_ENABLED=0` 可跳过额外复测。见 SEED_QUEUE.md 最新章节。

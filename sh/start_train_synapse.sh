@@ -51,6 +51,10 @@ cd "${PROJECT_DIR}"
 mkdir -p "${LOG_DIR}"
 LOG_FILE="$(mktemp "${LOG_DIR}/synapse_seed_${SEED}_$(date +%Y%m%d_%H%M%S)_XXXXXXXX.log")"
 STATUS_FILE="${LOG_FILE%.log}.exitcode"
+# 仅队列内部传递本次日志的确切路径，不扫描历史日志或猜测最新权重。
+if (( WAIT_FOR_TRAIN )) && [[ -n "${QUEUE_TRAIN_LOG_REF:-}" ]]; then
+  printf '%s\n' "$LOG_FILE" > "$QUEUE_TRAIN_LOG_REF"
+fi
 ARGS=(--data-root "${SYNAPSE_ROOT}" --list-dir "${LIST_DIR}" --train-root "${TRAIN_ROOT}"
       --volume-root "${VOLUME_ROOT}" --output-root "${OUTPUT_ROOT}" --img-size "${IMG_SIZE}"
       --batch-size "${BATCH_SIZE}" --epochs "${MAX_EPOCHS}" --lr "${BASE_LR}"

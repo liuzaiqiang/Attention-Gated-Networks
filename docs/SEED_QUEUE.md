@@ -24,3 +24,6 @@ CONTINUE_ON_ERROR=1 RUN_MODE=train bash sh/run_seed_queue.sh synapse 2222 3407 5
 
 ## 验收
 使用本地模拟 Conda/Python 的 5 项集成测试验证串行、失败停止、失败继续、参数拒绝和 TERM 停止。未运行用户服务器实际 GPU、真实训练或数据。使用 python -m unittest discover -s tests -p test_seed_queue.py -v 可复验。两个 Shell 文件均经 bash -n 检查。
+
+## 最新修正：训练 + 独立测试串行（覆盖上方旧版限制）
+新增 sh/start_test_synapse.sh 和 test_synapse.py。手动测试 CKPT=/绝对路径/权重.pth bash sh/start_test_synapse.sh，nohup 后台，独立 PID、日志、退出码。测试读取训练 config.json、split_manifest.json，严格加载权重并复用现有只读评价，结果写入权重相邻 test_results/。默认真实训练队列每个 seed 训练成功后，从本次训练日志唯一 [RUN] 路径读取本次实验目录，按 TopN manifest 首位（关闭则 best.pth）复测，等待退出后再启动下一 seed；无合格权重、测试失败均记为失败。QUEUE_TEST_ENABLED=0 可只运行训练及其内部评价，预检不会独立测试。独立复测仍为同12例，不是独立测试集。队列增加 flock 防止同一项目同一 CUDA_VISIBLE_DEVICES 标识重复队列；不同 GPU 标识可并行。锁不覆盖其他项目或手动任务，不识别索引和 UUID 指向同一物理 GPU 的别名。默认 QUEUE_LOCK_ROOT 为项目 logs/.seed_queue_locks。训练、TopN、网络及指标函数未修改。新增模拟测试覆盖独立测试阶段失败、重复队列拦截、手动测试日志。真实 GPU/数据仍未验收。

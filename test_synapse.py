@@ -1,0 +1,80 @@
+"""Synapse 独立只读测试；复用训练时完整评价函数，不改变训练或 TopN。"""
+import argparse
+import json
+from datetime import datetime
+from pathlib import Path
+import torch
+from models.synapse_attention_unet import SynapseAttentionUNet
+from utils.synapse_data import read_list
+from utils.synapse_evaluation import evaluate_synapse
+
+
+def resolve_checkpoint(checkpoint, run_dir):
+    if checkpoint:
+        ckpt = Path(checkpoint).expanduser().resolve(strict=True)
+    else:
+        run = Path(run_dir).expanduser().resolve(strict=True)
+        manifest = json.loads((run / "topn_manifest.json").read_text(encoding="utf-8"))
+        # 队列只采用既定 Dice 排名第一名；不按照测试 HD95 重新挑选，不修改榜单。
+        if manifest["enabled"] == 1:
+            entries = manifest["entries"]
+            if not entries:
+                raise ValueError("No TopN checkpoint reached the configured threshold")
+            name = entries[0]["checkpoint"]
+        elif manifest["enabled"] == 0:
+            name = "best.pth"
+        else:
+            raise ValueError("Invalid TopN manifest")
+        if Path(name).name != name:
+            raise ValueError("Invalid checkpoint filename in manifest")
+        ckpt = (run / name).resolve(strict=True)
+        if ckpt.parent != run:
+            raise ValueError("Checkpoint must belong to this run")
+    if not ckpt.is_file() or ckpt.suffix != ".pth":
+        raise ValueError("Expected a .pth checkpoint")
+    return ckpt
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    source = p.add_mutually_exclusive_group(required=True)
+    source.add_argument("--checkpoint", help="explicit trusted checkpoint, for manual testing")
+    source.add_argument("--run-dir", help="exact completed training directory, for the seed queue")
+    p.add_argument("--train-config", default=None)
+    p.add_argument("--volume-root", default=None)
+    p.add_argument("--list-dir", default=None)
+    p.add_argument("--expected-seed", type=int, default=None)
+    args = p.parse_args()
+    ckpt = resolve_checkpoint(args.checkpoint, args.run_dir)
+    config_path = Path(args.train_config).expanduser().resolve(strict=True) if args.train_config else ckpt.parent / "config.json"
+    config = json.loads(config_path.read_text(encoding="utf-8"))
+    if config.get("model_variant") != "2d_engineering_adaptation" or config.get("protocol") != "18_train_12_selection":
+        raise ValueError("Not a compatible Synapse training configuration")
+    if args.expected_seed is not None and config["seed"] != args.expected_seed:
+        raise ValueError("Checkpoint seed does not match queue seed")
+    size = int(config["img_size"])
+    scale = int(config["feature_scale"])
+    list_dir = Path(args.list_dir or config["list_dir"]).expanduser().resolve(strict=True)
+    vol_root = Path(args.volume_root or config["volume_root"]).expanduser().resolve(strict=True)
+    names = read_list(list_dir / "test_vol.txt", r"case\d+")
+    split = json.loads((ckpt.parent / "split_manifest.json").read_text(encoding="utf-8"))
+    if len(names) != 12 or names != split["test_vol"]:
+        raise ValueError("Evaluation list differs from training split manifest")
+    if not torch.cuda.is_available():
+        raise RuntimeError("CUDA required for standalone testing")
+    net = SynapseAttentionUNet(scale).cuda()
+    # 只加载本项目自己生成的可信 state_dict；严格匹配全部网络键。
+    state = torch.load(str(ckpt), map_location="cpu", weights_only=True)
+    net.load_state_dict(state, strict=True)
+    net.eval()
+    result = evaluate_synapse(net, vol_root, names, size, full=True)
+    output = ckpt.parent / "test_results" / datetime.now().strftime("%Y%m%d%H%M%S_%f")
+    output.mkdir(parents=True, exist_ok=False)
+    result.update(checkpoint=str(ckpt), train_config=str(config_path), seed=config["seed"],
+                  selection_protocol="same_12_cases_not_independent_test")
+    (output / "metrics.json").write_text(json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False)+"\n", encoding="utf-8")
+    print("[TEST RESULT]", output, "dice=", result["mean_dice"], "hd95=", result["mean_hd95"], flush=True)
+
+
+if __name__ == "__main__":
+    main()
