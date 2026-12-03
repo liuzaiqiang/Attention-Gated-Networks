@@ -73,7 +73,7 @@ def train(args):
         f"feature_scale_{args.feature_scale}",f"wd_{args.weight_decay}",f"step_{args.lr_decay_iters}",
         f"seed_{args.seed}",f"topn_{args.synapse_topk_size if args.synapse_topk_enabled else 'off'}",
         f"threshold_{args.synapse_topk_dice_threshold}")
-    run=base/datetime.now().strftime("%Y%m%d%H%M%S_%f")
+    run=base/datetime.now().strftime("%Y%m%d%H%M%S")
     run.mkdir(parents=True,exist_ok=False)
     config={**vars(args),"model_variant":"2d_engineering_adaptation","protocol":"18_train_12_selection",
             "loss":"author_softdice","metric_policy":"emcad_legacy","distance_unit":"voxel"}

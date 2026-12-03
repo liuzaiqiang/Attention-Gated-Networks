@@ -92,7 +92,7 @@ if [[ "$seed" == "${FAIL_SEED:-none}" ]]; then exit 7; fi
         for seed in (2222,2222,3407,2222):
             expected.extend([f'START {seed}',f'END {seed}',f'TEST_START {seed}',f'TEST_END {seed}'])
         self.assertEqual(self.events(),expected)
-        refs=sorted(folder.glob('job_*.train_log'))
+        refs=sorted(folder.glob('*_seed_*.train_log'))
         self.assertEqual(len(refs),4)
         logs=[Path(ref.read_text().strip()) for ref in refs]
         self.assertEqual(len(set(logs)),4)
@@ -100,7 +100,10 @@ if [[ "$seed" == "${FAIL_SEED:-none}" ]]; then exit 7; fi
         self.assertEqual(len(set(runs)),4)
         self.assertEqual((self.root/'events.test_runs').read_text().splitlines(),runs)
         rows=(folder/'summary.tsv').read_text().splitlines()
-        self.assertEqual([row.split('\t')[-1] for row in rows[1:]],['1','2','3','4'])
+        timestamps=[row.split('\t')[-1] for row in rows[1:]]
+        self.assertEqual(len(set(timestamps)),4)
+        self.assertTrue(all(len(value)==14 and value.isdigit() for value in timestamps))
+        self.assertEqual([ref.name.split('_seed_')[0] for ref in refs],timestamps)
 
     def test_stop_on_failure(self):
         folder=self.submit(1,2,3,FAIL_SEED='2')

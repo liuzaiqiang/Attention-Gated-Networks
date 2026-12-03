@@ -68,7 +68,7 @@ def main():
     net.load_state_dict(state, strict=True)
     net.eval()
     result = evaluate_synapse(net, vol_root, names, size, full=True)
-    output = ckpt.parent / "test_results" / datetime.now().strftime("%Y%m%d%H%M%S_%f")
+    output = ckpt.parent / "test_results" / datetime.now().strftime("%Y%m%d%H%M%S")
     output.mkdir(parents=True, exist_ok=False)
     result.update(checkpoint=str(ckpt), train_config=str(config_path), seed=config["seed"],
                   selection_protocol="same_12_cases_not_independent_test")
