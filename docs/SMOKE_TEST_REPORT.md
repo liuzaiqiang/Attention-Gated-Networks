@@ -18,3 +18,6 @@ GitHub 已提交安装脚本、训练入口和学习文档；本会话无法从�
 
 ## 文件加载审计工具
 本地 `python -m unittest discover -s tests -v`（仅 test_file_load_audit.py）3/3 PASS，实际 CPU PyTorch Linear state_dict 完整加载、非严格缺键、严格失败和文件缺失验证；JSON 重复成功/失败及首次样本标志验证。helper 与测试 Git Blob 分别为 a88f076db18f3b1386fb16d77c9b1d38b9015582、e6e42805b3416de3123aa3005972f7e7d52，与远程待提交树一致。未执行真实 GPU、真实文件及多 worker 集成测试。
+
+## 2026-12-07 更新
+本批次远程提交与回读已完成；未执行更新后的 Python / Shell、真实数据、GPU、PNG、复杂度测量。新增有限步 smoke_synapse.py，使用真实训练两批、模拟前后向、严格重载及首个评价病例的单切片接口；不构成完整测试或正式训练验收。

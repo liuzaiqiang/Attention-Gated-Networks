@@ -14,3 +14,6 @@ P1 待处理：原 loader 通过排序配对、按时钟重置种子；预训练
 P2：原始绝对数据路径已改为共享根相对配置；输出路径、Shell、日志及统计仍未完成。
 P3：全项目逐行注释和性能评估未完成。
 参考 EMCAD trainer.py inference 和 evaluate_full_validation_metrics 都读取 test_vol 作为验证；不得复制此选择协议。Synapse 映射按用户要求 1 aorta, 2 gallbladder, 3 left kidney, 4 right kidney, 5 liver, 6 pancreas, 7 spleen, 8 stomach；未对真实标签核验。染色尚未适配。
+
+## 2026-12-07 增量结论
+保留现有18/12、核心模型和超参数；增加诊断与输出，12例筛权重属于非独立选择协议。原作者无 Synapse 专属指标。染色采用 EMCAD 同一接口但未做真实像素对照。见根目录 20261207_科研复现专项审计.md。

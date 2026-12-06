@@ -16,3 +16,4 @@ dominate==2.8.0
 six==1.16.0
 
 segmentation-mask-overlay==0.3.4
+thop==0.1.1.post2209072238

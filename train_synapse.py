@@ -14,7 +14,8 @@ from models.synapse_attention_unet import SynapseAttentionUNet,author_dice_loss
 from utils.synapse_data import verify_split,SynapseTrain,CLASSES
 from utils.run_metadata import collect_runtime, model_info, optimizer_info, sha256_file, write_metadata
 from utils.synapse_evaluation import evaluate_synapse,save_weights
-from utils.topn_selection import TopN,validate_topn,candidate_name,should_enter
+from utils.topn_selection import TopN,validate_topn,candidate_name
+from utils.synapse_complexity import complexity
 from utils.file_load_audit import emit
 
 
@@ -113,6 +114,7 @@ def train(args):
     print("[RUN]",run,flush=True)
     print("[MODEL]", net, flush=True)
     print("[PARAMETERS]", model_info(net), flush=True)
+    write_metadata(run/"complexity.json",complexity(net,args.img_size),"COMPLEXITY")
     for epoch in range(1,args.epochs+1):
         epoch_start=time.perf_counter()
         net.train()

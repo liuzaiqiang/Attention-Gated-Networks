@@ -12,6 +12,7 @@ from utils.run_metadata import collect_runtime, model_info, sha256_file, write_m
 from utils.file_load_audit import audit_load, read_json, load_weights
 from utils.synapse_evaluation import evaluate_synapse
 from research_diagnostics import Report,write_csv
+from utils.synapse_complexity import complexity
 
 
 def resolve_checkpoint(checkpoint, run_dir):
@@ -95,6 +96,7 @@ def main():
         "distance_unit":"voxel", "selection_protocol":"same_12_cases_not_independent_test",
         "model":model_info(net), "runtime":collect_runtime(PROJECT_ROOT,torch)
     },"TEST_CONFIG")
+    write_metadata(output/"complexity.json",complexity(net,size),"COMPLEXITY")
     report=Report(output,"Synapse",["background",*CLASSES]) if args.research_diagnostics else None
     result = evaluate_synapse(net, vol_root, names, size, full=True,output=output,save_png=bool(args.save_png),research_report=report)
     if report is not None:

@@ -1,5 +1,6 @@
 """Synapse 12病例只读推理：复用 EMCAD 指标的历史口径，尤其明确记录空类规则。"""
 import os
+import time
 from collections import OrderedDict
 import numpy as np
 import torch
@@ -29,6 +30,10 @@ def evaluate_synapse(net,root,names,size,full=False,output=None,save_png=True,re
     if len(names)!=12 or len(set(names))!=12:
         raise ValueError("Evaluation requires exactly 12 unique cases")
     cases=[]
+    forward_seconds=0.0
+    measured_slices=0
+    seen_slices=0
+    start=time.perf_counter()
     device=next(net.parameters()).device
     # 不传优化器，不读取训练标签，不反传；同时验证参数和 BN buffer 字节一致。
     with readonly_evaluation(net):
@@ -41,7 +46,16 @@ def evaluate_synapse(net,root,names,size,full=False,output=None,save_png=True,re
                 if (h,w)!=(size,size):
                     plane=zoom(plane,(size/h,size/w),order=3)
                 x=torch.from_numpy(np.ascontiguousarray(plane,dtype=np.float32))[None,None].to(device)
+                if output is not None:
+                    if device.type=='cuda': torch.cuda.synchronize(device)
+                    t0=time.perf_counter()
                 logits=net(x)
+                if output is not None:
+                    if device.type=='cuda': torch.cuda.synchronize(device)
+                    if seen_slices>=5:
+                        forward_seconds+=time.perf_counter()-t0
+                        measured_slices+=1
+                    seen_slices+=1
                 if tuple(logits.shape)!=(1,9,size,size) or not torch.isfinite(logits).all().item():
                     raise ValueError("Invalid logits")
                 out=logits.argmax(1)[0].cpu().numpy()
@@ -84,6 +98,9 @@ def evaluate_synapse(net,root,names,size,full=False,output=None,save_png=True,re
         for organ,values in zip(CLASSES,per_class):
             print("[SYNAPSE ORGAN MEAN]",organ,values.tolist(),flush=True)
         print("[SYNAPSE OVERALL] dice hd95 iou assd",overall.tolist(),flush=True)
+    if output is not None:
+        result['timing']={'forward_seconds':forward_seconds,'measured_slices':measured_slices,'warmup_slices_excluded':min(seen_slices,5),'forward_ms_per_slice':1000*forward_seconds/measured_slices if measured_slices else None,'forward_fps':measured_slices/forward_seconds if forward_seconds>0 else None,'evaluation_export_seconds':time.perf_counter()-start}
+        print('[TEST TIMING]',result['timing'],flush=True)
     return result
 
 

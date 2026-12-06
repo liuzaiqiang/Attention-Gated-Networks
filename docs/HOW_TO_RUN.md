@@ -41,3 +41,6 @@ DATA_ROOT=/实际共享数据根 PRETRAINED_DIR=/实际共享预训练根 bash s
 
 ## 2026-12-07 更新（覆盖旧说明）
 在项目根执行 bash sh/install_AttentionUNet.sh；安装完成后 bash sh/start_train_synapse.sh（仅预检）；正式训练由 RUN_MODE=train 显式开启。例：CUDA_VISIBLE_DEVICES=0 MAX_EPOCHS=300 SAVE_LAST=1 SYNAPSE_TOPK_SIZE=5 SYNAPSE_TOPK_DICE_THRESHOLD=75 RUN_MODE=train bash sh/run_seed_queue.sh synapse 1234 1234 1234。测试：CKPT=/absolute/path/epoch_*.pth SAVE_PNG=1 RESEARCH_DIAGNOSTICS=1 bash sh/start_test_synapse.sh（使用实际单一权重路径）。PNG 开销高，可关闭 SAVE_PNG=0，仍保存 NPZ。队列可显式 QUEUE_TEST_ENABLED=1。已存在环境需要安装新增依赖 segmentation-mask-overlay==0.3.4。
+
+### 有限步验收及复杂度
+激活安装好的环境，执行 `python -u smoke_synapse.py --batch-size 2 --num-workers 4 --max-train-batches 2`。默认 GPU，独立 SMOKE_TEST 输出；仅真实训练小批次和首个评价病例接口，不能用于调参。已安装旧环境须补装 `pip install segmentation-mask-overlay==0.3.4 thop==0.1.1.post2209072238`。正式训练/独立测试自动保存 complexity.json；测试 metrics.json 包含前向时间（排除首5张）和包含导出总耗时。
