@@ -21,3 +21,6 @@ GitHub 已提交安装脚本、训练入口和学习文档；本会话无法从�
 
 ## 2026-12-07 更新
 本批次远程提交与回读已完成；未执行更新后的 Python / Shell、真实数据、GPU、PNG、复杂度测量。新增有限步 smoke_synapse.py，使用真实训练两批、模拟前后向、严格重载及首个评价病例的单切片接口；不构成完整测试或正式训练验收。
+
+### 本批次实际局部 CPU 验证（2026-12-07）
+在容器临时目录复原远程三份文件并以 git hash-object 核对：utils/topn_selection.py=b34c8e9fc41c15ab424430d4e046ad4ff8d264cc；tests/test_topn_selection.py=6d56f363cf827af2dbc18d70fb816b1c490e14e9；utils/synapse_surface.py=6215b28910ac49a1e222957f0064b574b2ec7cfc。`python -m unittest discover -s tests -v`（仅上述 TopN 测试）2/2 PASS，覆盖阈值、动态榜单、同分、八器官命名、禁用和完整评价异常。50对三维随机掩膜（含远离真值的假阳性）×2种 spacing，裁剪表面 HD95/ASSD 与原全网格算法 np.testing.assert_allclose(rtol=0,atol=1e-12) 100/100 PASS。该结果不代表完整模型、Shell、真实 Synapse 数据、GPU、绘图或环境安装通过。其余验收继续 NOT RUN/BLOCKED。
