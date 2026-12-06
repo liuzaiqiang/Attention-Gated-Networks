@@ -121,15 +121,17 @@ if [[ "$seed" == "${FAIL_SEED:-none}" ]]; then exit 7; fi
         self.assertEqual(self.finished(folder),8)
         self.assertEqual(self.events(),['START 1','END 1','TEST_START 1','TEST_END 1'])
 
-    def test_duplicate_gpu_queue_rejected(self):
-        first=self.submit(1,FAKE_DELAY='1')
+    def test_concurrent_gpu_queues_allowed(self):
+        first=self.submit(1,FAKE_DELAY='2',QUEUE_TEST_ENABLED='0')
         until=time.monotonic()+3
         while time.monotonic()<until and not (self.root/'events').exists(): time.sleep(.025)
         self.assertTrue((self.root/'events').exists())
-        second=self.submit(2)
-        self.assertEqual(self.finished(second),75)
+        second=self.submit(2,QUEUE_TEST_ENABLED='0')
+        self.assertEqual(self.finished(second),0)
         self.assertEqual(self.finished(first),0)
-        self.assertEqual(self.events(),['START 1','END 1','TEST_START 1','TEST_END 1'])
+        events=self.events()
+        self.assertCountEqual(events,['START 1','END 1','START 2','END 2'])
+        self.assertLess(events.index('START 2'),events.index('END 1'))
 
     def test_manual_test_returns_and_records_status(self):
         ckpt=self.root/'example.pth'
