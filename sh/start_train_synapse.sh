@@ -7,8 +7,8 @@ if [[ "${1:-}" == --queue-wait ]]; then WAIT_FOR_TRAIN=1; shift; fi
 if (( $# != 0 )); then echo '[ERROR] Unexpected arguments' >&2; exit 2; fi
 PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # 不同服务器只需修改这两个路径，运行前自动激活指定环境，不回退到系统解释器。
-CONDA_BASE="${CONDA_BASE-/home/mlf/anaconda3}"
-CONDA_ENV_PREFIX="${CONDA_ENV_PREFIX-${CONDA_BASE}/envs/AttentionUNet}"
+CONDA_BASE="${CONDA_BASE:-$(conda info --base)}"
+CONDA_ENV_PREFIX="${CONDA_ENV_PREFIX:-${CONDA_BASE}/envs/AttentionUNet}"
 test -f "${CONDA_BASE}/etc/profile.d/conda.sh"
 test -x "${CONDA_ENV_PREFIX}/bin/python"
 set +u
@@ -43,6 +43,7 @@ SYNAPSE_TOPK_SIZE="${SYNAPSE_TOPK_SIZE:-6}"
 # Dice 百分比门槛，默认0不预设模型性能；84.10表示84.10%，不是0.841。
 SYNAPSE_TOPK_DICE_THRESHOLD="${SYNAPSE_TOPK_DICE_THRESHOLD:-0}"
 # 当前尚无真实GPU/数据验收，默认仅预检；明确设 train 才开始长训练。
+SAVE_LAST="${SAVE_LAST:-0}"
 RUN_MODE="${RUN_MODE:-preflight}"
 export CUDA_VISIBLE_DEVICES="${CUDA_VISIBLE_DEVICES:-0}"
 OUTPUT_ROOT="${OUTPUT_ROOT:-${PROJECT_DIR}/model_pth}"
@@ -65,7 +66,7 @@ ARGS=(--data-root "${SYNAPSE_ROOT}" --list-dir "${LIST_DIR}" --train-root "${TRA
       --weight-decay "${WEIGHT_DECAY}" --lr-decay-iters "${LR_DECAY_ITERS}"
       --feature-scale "${FEATURE_SCALE}" --num-workers "${NUM_WORKERS}" --seed "${SEED}"
       --synapse-topk-enabled "${SYNAPSE_TOPK_ENABLED}" --synapse-topk-size "${SYNAPSE_TOPK_SIZE}"
-      --synapse-topk-dice-threshold "${SYNAPSE_TOPK_DICE_THRESHOLD}" --mode "${RUN_MODE}")
+      --synapse-topk-dice-threshold "${SYNAPSE_TOPK_DICE_THRESHOLD}" --save-last "${SAVE_LAST}" --mode "${RUN_MODE}")
 nohup bash -c '
   status="$1"; shift
   trap '\''rc=$?; printf "%s\n" "$rc" > "$status"'\'' EXIT

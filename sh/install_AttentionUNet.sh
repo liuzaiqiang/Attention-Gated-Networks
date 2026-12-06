@@ -9,7 +9,7 @@ SCRIPT_PATH="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SO
 PROJECT_DIR="$(cd "$(dirname "${SCRIPT_PATH}")/.." && pwd)"
 # CONDA_BASE 可由调用者显式给定，也可从已经激活的 conda 查询；不得假设 /root/miniconda3。
 # 必须在 nohup 前解析，避免后台非交互 Bash 不包含 conda shell 函数。
-CONDA_BASE="${CONDA_BASE-/home/mlf/anaconda3}"
+CONDA_BASE="${CONDA_BASE:-$(conda info --base)}"
 if [[ -z "${CONDA_BASE}" ]]; then
   CONDA_BASE="$(conda info --base)"
 fi
@@ -19,7 +19,7 @@ export CONDA_BASE
 # 脚本对已存在环境直接退出，防止破坏正在训练的任务；失败留下的部分环境也不会自动删除。
 export ENV_NAME="${ENV_NAME:-AttentionUNet}"
 # 安装环境的完整路径可独立配置；安装器创建并激活该 prefix，不预先激活尚不存在的环境。
-export CONDA_ENV_PREFIX="${CONDA_ENV_PREFIX-${CONDA_BASE}/envs/${ENV_NAME}}"
+export CONDA_ENV_PREFIX="${CONDA_ENV_PREFIX:-${CONDA_BASE}/envs/${ENV_NAME}}"
 # Python 3.9 + torch 1.13.1/cu117 是针对 Ampere 与历史代码选定的兼容候选，而非原论文精确版本。
 # 不安装最新 PyTorch，不强行匹配 EMCAD；安装后必须执行真实 GPU 前反向检查。
 export PYTHON_VERSION="${PYTHON_VERSION:-3.9}"

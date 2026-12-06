@@ -2,6 +2,8 @@
 import argparse
 import json
 import random
+import time
+import tempfile
 from datetime import datetime
 from pathlib import Path
 import numpy as np
@@ -12,7 +14,7 @@ from models.synapse_attention_unet import SynapseAttentionUNet,author_dice_loss
 from utils.synapse_data import verify_split,SynapseTrain,CLASSES
 from utils.run_metadata import collect_runtime, model_info, optimizer_info, sha256_file, write_metadata
 from utils.synapse_evaluation import evaluate_synapse,save_weights
-from utils.topn_selection import TopN,validate_topn
+from utils.topn_selection import TopN,validate_topn,candidate_name,should_enter
 from utils.file_load_audit import emit
 
 
@@ -36,6 +38,7 @@ def parser():
     p.add_argument("--synapse-topk-enabled",type=int,choices=(0,1),default=1)
     p.add_argument("--synapse-topk-size",type=int,default=6)
     p.add_argument("--synapse-topk-dice-threshold",type=float,default=0.)
+    p.add_argument("--save-last",type=int,choices=(0,1),default=0)
     p.add_argument("--mode",choices=("preflight","train"),default="preflight")
     return p
 
@@ -77,8 +80,8 @@ def train(args):
         f"feature_scale_{args.feature_scale}",f"wd_{args.weight_decay}",f"step_{args.lr_decay_iters}",
         f"seed_{args.seed}",f"topn_{args.synapse_topk_size if args.synapse_topk_enabled else 'off'}",
         f"threshold_{args.synapse_topk_dice_threshold}")
-    run=base/datetime.now().strftime("%Y%m%d%H%M%S")
-    run.mkdir(parents=True,exist_ok=False)
+    base.mkdir(parents=True,exist_ok=True)
+    run=Path(tempfile.mkdtemp(prefix=datetime.now().strftime("%Y%m%d%H%M%S")+"_",dir=base))
     config={**vars(args),"model_variant":"2d_engineering_adaptation","protocol":"18_train_12_selection",
             "loss":"author_softdice","metric_policy":"emcad_legacy","distance_unit":"voxel"}
     (run/"config.json").write_text(json.dumps(config,indent=2,ensure_ascii=False)+"\n",encoding="utf-8")
@@ -108,8 +111,13 @@ def train(args):
     },"RUN_METADATA")
     board=TopN(run,args.synapse_topk_enabled,args.synapse_topk_size,args.synapse_topk_dice_threshold)
     print("[RUN]",run,flush=True)
+    print("[MODEL]", net, flush=True)
+    print("[PARAMETERS]", model_info(net), flush=True)
     for epoch in range(1,args.epochs+1):
+        epoch_start=time.perf_counter()
         net.train()
+        total_loss=0.0
+        samples=0
         for step,(images,labels) in enumerate(loader,1):
             images,labels=images.cuda(non_blocking=True),labels.cuda(non_blocking=True)
             opt.zero_grad(set_to_none=True)
@@ -118,13 +126,32 @@ def train(args):
                 raise RuntimeError("Non-finite training loss")
             loss.backward()
             opt.step()
-            print(f"[TRAIN] epoch={epoch} step={step}/{len(loader)} loss={loss.item():.8f} lr={opt.param_groups[0]['lr']}",flush=True)
+            total_loss += loss.detach().item()*images.shape[0]
+            samples += images.shape[0]
+        train_seconds=time.perf_counter()-epoch_start
+        print(f"[TRAIN] epoch={epoch} samples={samples} loss={total_loss/samples:.8f} lr={opt.param_groups[0]['lr']} seconds={train_seconds:.2f}",flush=True)
         # 清除训练残留梯度。评估只有 net 和读取路径，没有 optimizer、scheduler 或训练 loader。
         opt.zero_grad(set_to_none=True)
-        rank=evaluate_synapse(net,vol_root,test_names,args.img_size)["mean_dice"]
+        rank_result=evaluate_synapse(net,vol_root,test_names,args.img_size)
+        rank=rank_result["mean_dice"]
         print("[SYNAPSE RANK]",epoch,rank,flush=True)
-        board.observe(epoch,rank,lambda:evaluate_synapse(net,vol_root,test_names,args.img_size,full=True),
-                      lambda path:save_weights(net,path))
+        TopN.append_csv(run/"epoch_organ_dice.csv",dict(epoch=epoch,mean_dice=rank,**{name:v[0] for name,v in zip(CLASSES,rank_result["per_class"])}))
+        full_result=None
+        def full_once():
+            nonlocal full_result
+            if full_result is None:
+                full_result=evaluate_synapse(net,vol_root,test_names,args.img_size,full=True)
+            return full_result
+        board.observe(epoch,rank,full_once,lambda path:save_weights(net,path))
+        if epoch==args.epochs and args.save_last:
+            result=full_once()
+            name=candidate_name(epoch,result["mean_dice"],result["mean_hd95"],result["per_class"],prefix="last_epoch")
+            save_weights(net,run/name)
+            (run/"last_checkpoint.json").write_text(json.dumps(dict(checkpoint=name,metrics=result),ensure_ascii=False,indent=2,allow_nan=False)+"\n",encoding="utf-8")
+            print("[LAST SAVED]",name,flush=True)
+        elapsed=time.perf_counter()-epoch_start
+        TopN.append_csv(run/"training_history.csv",dict(epoch=epoch,loss=total_loss/samples,lr=opt.param_groups[0]["lr"],train_seconds=train_seconds,epoch_seconds=elapsed,selection_dice=rank))
+        print(f"[EPOCH END] epoch={epoch} seconds={elapsed:.2f}",flush=True)
         # 学习率只由固定 epoch 调度，不读取 12 例指标。
         scheduler.step()
 

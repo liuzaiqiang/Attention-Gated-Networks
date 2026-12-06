@@ -9,8 +9,8 @@ export PRETRAINED_DIR="${PRETRAINED_DIR:-${PROJECT_DIR}/../../../../pretrained_p
 # 多服务器配置：CONDA_BASE 是 Conda 根目录；CONDA_ENV_PREFIX 是本模型环境的完整路径。
 # 默认以用户给出的服务器为例，环境名改为当前模型 AttentionUNet 而非 transunet。
 # 可在脚本前显式设置这两个变量，避免修改每台服务器的项目代码；不存在则立即报错，不回退到系统 Python。
-CONDA_BASE="${CONDA_BASE-/home/mlf/anaconda3}"
-CONDA_ENV_PREFIX="${CONDA_ENV_PREFIX-${CONDA_BASE}/envs/AttentionUNet}"
+CONDA_BASE="${CONDA_BASE:-$(conda info --base)}"
+CONDA_ENV_PREFIX="${CONDA_ENV_PREFIX:-${CONDA_BASE}/envs/AttentionUNet}"
 test -f "${CONDA_BASE}/etc/profile.d/conda.sh"
 test -x "${CONDA_ENV_PREFIX}/bin/python"
 set +u

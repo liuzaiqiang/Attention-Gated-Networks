@@ -30,3 +30,5 @@ CONTINUE_ON_ERROR=1 RUN_MODE=train bash sh/run_seed_queue.sh synapse 2222 3407 5
 
 ## 重复种子（最新）
 允许 `RUN_MODE=train bash sh/run_seed_queue.sh synapse 2222 2222 3407 2222`，按输入顺序逐项独立训练和测试，不去重。每个任务在启动时获取秒级 YYYYMMDDHHMMSS 时间戳，使用 <时间戳>_seed_<种子>.train_log 引用对应独立训练日志，summary.tsv 使用 started_at 列，不再使用队列序号。训练权重和独立测试结果的末级目录同样使用秒级时间戳。正式训练无需额外等待，仅预检或模拟任务同秒时等下一秒；目录仍以 exist_ok=False 创建，不覆盖历史文件。单次 Shell 日志保留原有 mktemp 随机后缀以支持手动启动。不修改网络、训练参数、TopN、GPU 锁或串行等待。新增重复种子测试，验证每次测试使用对应训练目录。
+
+2026-12-07：同卡队列锁已移除；同一队列仍按输入顺序串行，允许重复种子。默认 QUEUE_TEST_ENABLED=0，显式设1才自动独立复测。每个运行目录追加随机后缀防止并发冲突。

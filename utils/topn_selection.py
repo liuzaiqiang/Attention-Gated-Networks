@@ -25,10 +25,16 @@ def should_enter(score, board, size, threshold):
     return len(board) < size or score > min(row["rank_dice"] for row in board)
 
 
-def candidate_name(epoch, dice, hd95):
+def candidate_name(epoch, dice, hd95, per_class, prefix='epoch'):
     if epoch < 1 or not math.isfinite(dice) or not 0 <= dice <= 1 or not math.isfinite(hd95) or hd95 < 0:
         raise ValueError("Invalid checkpoint metrics")
-    return f"epoch_{epoch:03d}_dice_{dice * 100:.4f}_hd95_{hd95:.4f}.pth"
+    # 各器官来自同一次完整病例评价，顺序固定为标签 1..8。
+    organs = ("Aorta", "GB", "KL", "KR", "Liver", "PC", "SP", "SM")
+    values = [float(row[0]) for row in per_class]
+    if len(values) != 8 or any(not math.isfinite(v) or not 0 <= v <= 1 for v in values):
+        raise ValueError("Expected eight finite organ Dice fractions")
+    suffix = "_".join(f"{organ}{value * 100:.2f}" for organ, value in zip(organs, values))
+    return f"{prefix}_{epoch:03d}_dice_{dice * 100:.2f}_hd95_{hd95:.2f}_{suffix}.pth"
 
 
 def atomic_json(path, value):
@@ -79,7 +85,7 @@ class TopN:
         if not should_enter(score, self.board, self.size, self.threshold):
             return False
         metrics = full_evaluate()
-        name = candidate_name(epoch, metrics["mean_dice"], metrics["mean_hd95"])
+        name = candidate_name(epoch, metrics["mean_dice"], metrics["mean_hd95"], metrics["per_class"])
         row = {"epoch": epoch, "rank_dice": score, "checkpoint": name, **metrics}
         # 先校验所有指标 JSON 可序列化；不能将 NaN 或 Inf 写入榜单。
         serialized = json.dumps(row, ensure_ascii=False, allow_nan=False)

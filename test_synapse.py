@@ -1,6 +1,7 @@
 """Synapse 独立只读测试；复用训练时完整评价函数，不改变训练或 TopN。"""
 import argparse
 import json
+import tempfile
 from datetime import datetime
 from pathlib import Path
 import torch
@@ -10,6 +11,7 @@ from project_paths import PROJECT_ROOT
 from utils.run_metadata import collect_runtime, model_info, sha256_file, write_metadata
 from utils.file_load_audit import audit_load, read_json, load_weights
 from utils.synapse_evaluation import evaluate_synapse
+from research_diagnostics import Report,write_csv
 
 
 def resolve_checkpoint(checkpoint, run_dir):
@@ -53,6 +55,8 @@ def main():
     p.add_argument("--volume-root", default=None)
     p.add_argument("--list-dir", default=None)
     p.add_argument("--expected-seed", type=int, default=None)
+    p.add_argument("--save-png",type=int,choices=(0,1),default=1)
+    p.add_argument("--research-diagnostics",type=int,choices=(0,1),default=1)
     args = p.parse_args()
     print('[STARTUP_ARGS]', json.dumps(vars(args), ensure_ascii=False, indent=2), flush=True)
     ckpt = resolve_checkpoint(args.checkpoint, args.run_dir)
@@ -76,8 +80,9 @@ def main():
     # 只加载本项目自己生成的可信 state_dict；严格匹配全部网络键。
     load_weights(net, ckpt, torch, strict=True, kind="synapse_test_checkpoint", map_location="cpu", weights_only=True)
     net.eval()
-    output = ckpt.parent / "test_results" / datetime.now().strftime("%Y%m%d%H%M%S")
-    output.mkdir(parents=True, exist_ok=False)
+    output_base=ckpt.parent / "test_results"
+    output_base.mkdir(parents=True,exist_ok=True)
+    output=Path(tempfile.mkdtemp(prefix=datetime.now().strftime("%Y%m%d%H%M%S")+"_",dir=output_base))
     # 独立测试在实际推理之前持久化所选权重、训练配置快照和评价环境，失败也有追溯依据。
     write_metadata(output / "test_config.json", {
         "stage":"test", "cli_args":vars(args), "checkpoint":str(ckpt),
@@ -90,7 +95,13 @@ def main():
         "distance_unit":"voxel", "selection_protocol":"same_12_cases_not_independent_test",
         "model":model_info(net), "runtime":collect_runtime(PROJECT_ROOT,torch)
     },"TEST_CONFIG")
-    result = evaluate_synapse(net, vol_root, names, size, full=True)
+    report=Report(output,"Synapse",["background",*CLASSES]) if args.research_diagnostics else None
+    result = evaluate_synapse(net, vol_root, names, size, full=True,output=output,save_png=bool(args.save_png),research_report=report)
+    if report is not None:
+        report.finish()
+    rows=[dict(case=row["case"],class_id=i,organ=organ,**dict(zip(("dice","hd95_grid","iou","assd_grid"),values))) for row in result["per_case"] for i,(organ,values) in enumerate(zip(CLASSES,row["per_class"]),1)]
+    write_csv(output/"case_metrics.csv",rows)
+    write_csv(output/"organ_metrics.csv",[dict(organ=organ,**dict(zip(("dice","hd95_grid","iou","assd_grid"),values))) for organ,values in zip(CLASSES,result["per_class"])])
     result.update(checkpoint=str(ckpt), train_config=str(config_path), seed=config["seed"],
                   selection_protocol="same_12_cases_not_independent_test")
     (output / "metrics.json").write_text(json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False)+"\n", encoding="utf-8")

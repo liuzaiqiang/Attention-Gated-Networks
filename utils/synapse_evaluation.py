@@ -6,6 +6,8 @@ import torch
 from scipy.ndimage import zoom,binary_erosion,distance_transform_edt,generate_binary_structure
 from utils.readonly_evaluation import readonly_evaluation
 from utils.synapse_data import load_volume,CLASSES
+from utils.synapse_surface import surface_metrics
+from research_diagnostics import case_matrices,counts_from_matrix,pooled_author_metrics,Confidence
 
 
 def class_metrics(pred,gt,full):
@@ -19,14 +21,11 @@ def class_metrics(pred,gt,full):
     dice=2.*overlap/(a+b)
     if not full:
         return [dice]
-    structure=generate_binary_structure(gt.ndim,1)
-    ps=pred ^ binary_erosion(pred,structure=structure,border_value=0)
-    gs=gt ^ binary_erosion(gt,structure=structure,border_value=0)
-    distances=np.concatenate((distance_transform_edt(~gs)[ps],distance_transform_edt(~ps)[gs]))
-    return [dice,float(np.percentile(distances,95)),overlap/(a+b-overlap),float(distances.mean())]
+    hd95,assd=surface_metrics(pred,gt)
+    return [dice,hd95,overlap/(a+b-overlap),assd]
 
 
-def evaluate_synapse(net,root,names,size,full=False):
+def evaluate_synapse(net,root,names,size,full=False,output=None,save_png=True,research_report=None):
     if len(names)!=12 or len(set(names))!=12:
         raise ValueError("Evaluation requires exactly 12 unique cases")
     cases=[]
@@ -36,6 +35,7 @@ def evaluate_synapse(net,root,names,size,full=False):
         for name in names:
             image,label=load_volume(root,name)
             pred=np.zeros(label.shape,dtype=np.uint8)
+            confidence=Confidence(9) if research_report is not None else None
             for i,plane in enumerate(image):
                 h,w=plane.shape
                 if (h,w)!=(size,size):
@@ -48,10 +48,30 @@ def evaluate_synapse(net,root,names,size,full=False):
                 if (h,w)!=(size,size):
                     out=zoom(out,(h/size,w/size),order=0)
                 pred[i]=out
-            metrics=[class_metrics(pred==i,label==i,full) for i in range(1,9)]
+                if confidence is not None:
+                    conf=logits.softmax(1).amax(1)[0].cpu().numpy()
+                    if (h,w)!=(size,size):
+                        conf=zoom(conf,(h/size,w/size),order=0)
+                    confidence.add(out,label[i],conf)
+            if research_report is not None:
+                matrices=case_matrices(pred,label,9)
+                metrics,diagnostics=[],[]
+                for k in range(1,9):
+                    values,extra=pooled_author_metrics(pred==k,label==k,counts_from_matrix(matrices[0],k))
+                    metrics.append(list(values))
+                    diagnostics.append(dict(dice=values[0],hd95=values[1],surface_diagnostics=extra))
+                research_report.add_case(name,pred,label,diagnostics,matrices=matrices,confidence=confidence)
+            else:
+                metrics=[class_metrics(pred==i,label==i,full) for i in range(1,9)]
+            if output is not None:
+                from utils.synapse_export import save_case
+                save_case(output,name,image,label,pred,save_png=save_png)
             row={"case":name,"per_class":metrics,"mean_metrics":np.mean(metrics,axis=0).tolist()}
             cases.append(row)
-            print("[SYNAPSE EVAL]",row,flush=True)
+            if full:
+                print("[SYNAPSE CASE MEAN]",name,row["mean_metrics"],flush=True)
+                for organ,values in zip(CLASSES,metrics):
+                    print("[SYNAPSE CASE ORGAN]",name,organ,values,flush=True)
     per_class=np.mean([x["per_class"] for x in cases],axis=0)
     overall=per_class.mean(axis=0)
     if not np.isfinite(overall).all():
@@ -61,6 +81,9 @@ def evaluate_synapse(net,root,names,size,full=False):
             "empty_policy":"emcad_legacy","distance_unit":"voxel"}
     if full:
         result.update(mean_hd95=float(overall[1]),mean_iou=float(overall[2]),mean_asd=float(overall[3]))
+        for organ,values in zip(CLASSES,per_class):
+            print("[SYNAPSE ORGAN MEAN]",organ,values.tolist(),flush=True)
+        print("[SYNAPSE OVERALL] dice hd95 iou assd",overall.tolist(),flush=True)
     return result
 
 

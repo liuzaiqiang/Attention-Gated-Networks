@@ -8,8 +8,8 @@ PROJECT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 export CONTINUE_ON_ERROR="${CONTINUE_ON_ERROR:-0}"
 # 保持单次启动器的预检保护；RUN_MODE=train 明确启动训练，preflight 只检查列表和文件。
 export RUN_MODE="${RUN_MODE:-preflight}"
-# 真实训练默认每个 seed 完成后独立复测既定榜首；预检不测试。关闭时只保留训练内评价。
-export QUEUE_TEST_ENABLED="${QUEUE_TEST_ENABLED:-1}"
+# 真实训练可选每个 seed 完成后独立复测既定榜首；预检不测试。关闭时只保留训练内评价。
+export QUEUE_TEST_ENABLED="${QUEUE_TEST_ENABLED:-0}"
 export CUDA_VISIBLE_DEVICES="${CUDA_VISIBLE_DEVICES:-0}"
 # 目的仅用于日志，不影响训练或测试，便于区分复现、消融、重复实验等任务。
 export RUN_PURPOSE="${RUN_PURPOSE:-unspecified}"
@@ -38,9 +38,8 @@ for seed in "$@"; do
   SEEDS+=("$seed")
 done
 case "$QUEUE_TEST_ENABLED" in 0|1) ;; *) echo "[ERROR] QUEUE_TEST_ENABLED must be 0 or 1" >&2; exit 2;; esac
-# 当前模型只用单卡；数字或 GPU UUID 为锁键，不接受多卡列表。
+# 当前模型只用单卡；数字或 GPU UUID 为设备标识，不接受多卡列表。
 if [[ ! "$CUDA_VISIBLE_DEVICES" =~ ^([0-9]+|GPU-[0-9a-fA-F-]+)$ ]]; then echo "[ERROR] Specify a single GPU index or UUID" >&2; exit 2; fi
-command -v flock >/dev/null
 command -v setsid >/dev/null
 command -v nohup >/dev/null
 LAUNCHER="${SCRIPT_DIR}/start_train_synapse.sh"
@@ -65,13 +64,7 @@ ACTIVE_SEED=""
 ACTIVE_TIMESTAMP=""
 trap 'rc=$?; printf "%s\n" "$rc" > "$QUEUE_DIR/exitcode"' EXIT
 printf 'seed\tmode\tstatus\texit_code\tstarted_at\n' > "$QUEUE_DIR/summary.tsv"
-# 同一项目同一 CUDA 标识只允许一个真实训练队列；锁持有到所有种子结束。
-if [[ "$RUN_MODE" == train ]]; then
-  LOCK_ROOT="${QUEUE_LOCK_ROOT:-${PROJECT_DIR}/logs/.seed_queue_locks}"
-  mkdir -p "$LOCK_ROOT"
-  exec 9>"$LOCK_ROOT/gpu_${CUDA_VISIBLE_DEVICES}.lock"
-  if ! flock -n 9; then echo "[QUEUE BLOCKED] GPU=$CUDA_VISIBLE_DEVICES already has a queue"; exit 75; fi
-fi
+# 每个队列内部依次运行；不同队列可使用同一卡，显存由调用者管理。
 ACTIVE_PHASE=""
 # 每个子任务由 setsid 创建独立进程组，停止队列时同时终止该组的启动器、Python、DataLoader。
 # 不使用全局 pkill，不影响其他队列、GPU 或服务器用户。wait 保证本队列不提前启动下一种子。

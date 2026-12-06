@@ -14,7 +14,7 @@ class TopNTests(unittest.TestCase):
             def evaluate():
                 calls.append(1)
                 # Deliberately poor test Dice: it must not control ranking.
-                return dict(mean_dice=0.2,mean_hd95=12.3456,mean_iou=0.1,mean_asd=3.0,per_case=[])
+                return dict(mean_dice=0.2,mean_hd95=12.3456,mean_iou=0.1,mean_asd=3.0,per_case=[],per_class=[[0.2,12.3456,0.1,3.0]]*8)
             def save(p):
                 p.write_bytes(b"mock weight")
             for epoch, score in enumerate([.79,.80,.81,.80,.82,.82,.83],1):
@@ -26,7 +26,7 @@ class TopNTests(unittest.TestCase):
             self.assertEqual(json.loads(board.manifest.read_text())["entries"],board.board)
             self.assertEqual(len(board.validation.read_text().splitlines()),8)
             self.assertFalse(should_enter(.82,board.board,2,80.0))
-            self.assertEqual(candidate_name(7,.2,12.3456),"epoch_007_dice_20.0000_hd95_12.3456.pth")
+            self.assertEqual(candidate_name(7,.2,12.3456,[[.2]]*8),"epoch_007_dice_20.00_hd95_12.35_Aorta20.00_GB20.00_KL20.00_KR20.00_Liver20.00_PC20.00_SP20.00_SM20.00.pth")
     def test_disabled_and_failed_full_eval(self):
         with TemporaryDirectory() as folder:
             root=Path(folder)

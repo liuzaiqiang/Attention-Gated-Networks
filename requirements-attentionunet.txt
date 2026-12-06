@@ -14,3 +14,5 @@ tqdm==4.66.4
 visdom==0.2.4
 dominate==2.8.0
 six==1.16.0
+
+segmentation-mask-overlay==0.3.4

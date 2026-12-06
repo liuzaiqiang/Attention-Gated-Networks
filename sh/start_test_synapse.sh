@@ -6,8 +6,8 @@ if [[ "${1:-}" == --queue-wait ]]; then WAIT_FOR_TEST=1; shift; fi
 if (( $# != 0 )); then echo '[ERROR] Unexpected arguments' >&2; exit 2; fi
 PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # 两个 Conda 路径独立配置；不允许回退系统 Python。
-CONDA_BASE="${CONDA_BASE-/home/mlf/anaconda3}"
-CONDA_ENV_PREFIX="${CONDA_ENV_PREFIX-${CONDA_BASE}/envs/AttentionUNet}"
+CONDA_BASE="${CONDA_BASE:-$(conda info --base)}"
+CONDA_ENV_PREFIX="${CONDA_ENV_PREFIX:-${CONDA_BASE}/envs/AttentionUNet}"
 test -f "${CONDA_BASE}/etc/profile.d/conda.sh"
 test -x "${CONDA_ENV_PREFIX}/bin/python"
 set +u
@@ -20,7 +20,7 @@ export CUDA_VISIBLE_DEVICES="${CUDA_VISIBLE_DEVICES:-0}"
 # 手动测试必须指定 CKPT；队列内部传入本次训练的确切 TEST_RUN_DIR，由 manifest 选排名第一。
 CKPT="${CKPT:-}"
 TEST_RUN_DIR="${TEST_RUN_DIR:-}"
-ARGS=()
+ARGS=(--save-png "${SAVE_PNG:-1}" --research-diagnostics "${RESEARCH_DIAGNOSTICS:-1}")
 if [[ -n "$CKPT" && -z "$TEST_RUN_DIR" ]]; then
   # 由后台 Python 实际验证文件并在日志记录失败；不在日志创建前静默退出。
   ARGS+=(--checkpoint "$(realpath -m "$CKPT")")
