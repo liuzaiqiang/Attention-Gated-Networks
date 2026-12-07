@@ -44,7 +44,7 @@ class Up2D(nn.Module):
 
 
 class SynapseAttentionUNet(nn.Module):
-    def __init__(self, feature_scale=4):
+    def __init__(self, feature_scale=4, n_classes=9):
         super().__init__()
         if not isinstance(feature_scale,int) or feature_scale<1 or 64//feature_scale<1:
             raise ValueError("Invalid feature_scale")
@@ -59,8 +59,8 @@ class SynapseAttentionUNet(nn.Module):
         self.attentionblock2 = MultiAttention2D(b,c)
         self.up_concat4,self.up_concat3 = Up2D(e,d),Up2D(d,c)
         self.up_concat2,self.up_concat1 = Up2D(c,b),Up2D(b,a)
-        self.dsv4,self.dsv3,self.dsv2,self.dsv1 = (nn.Conv2d(k,9,1) for k in (d,c,b,a))
-        self.final = nn.Conv2d(36,9,1)
+        self.dsv4,self.dsv3,self.dsv2,self.dsv1 = (nn.Conv2d(k,n_classes,1) for k in (d,c,b,a))
+        self.final = nn.Conv2d(4*n_classes,n_classes,1)
         for m in self.modules():
             if isinstance(m,(nn.Conv2d,nn.BatchNorm2d)):
                 init_weights(m,init_type="kaiming")
@@ -90,7 +90,7 @@ class SynapseAttentionUNet(nn.Module):
 def author_dice_loss(logits, label):
     """保留原作者 SoftDiceLoss 的逐样本逐类公式和平滑位置，仅替换设备硬编码的 one-hot。"""
     p=logits.softmax(1).flatten(2)
-    y=F.one_hot(label,9).permute(0,3,1,2).to(dtype=p.dtype).flatten(2)
+    y=F.one_hot(label,logits.shape[1]).movedim(-1,1).to(dtype=p.dtype).flatten(2)
     inter=(p*y).sum(2)+0.01
     union=p.sum(2)+y.sum(2)+0.01
     return 1-(2*inter/union).mean()

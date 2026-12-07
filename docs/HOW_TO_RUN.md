@@ -44,3 +44,7 @@ DATA_ROOT=/实际共享数据根 PRETRAINED_DIR=/实际共享预训练根 bash s
 
 ### 有限步验收及复杂度
 激活安装好的环境，执行 `python -u smoke_synapse.py --batch-size 2 --num-workers 4 --max-train-batches 2`。默认 GPU，独立 SMOKE_TEST 输出；仅真实训练小批次和首个评价病例接口，不能用于调参。已安装旧环境须补装 `pip install segmentation-mask-overlay==0.3.4 thop==0.1.1.post2209072238`。正式训练/独立测试自动保存 complexity.json；测试 metrics.json 包含前向时间（排除首5张）和包含导出总耗时。
+
+
+## 2026-12-07 双维度入口（新实验优先）
+详见 [ATTENTION_DUAL_DIMENSION.md](ATTENTION_DUAL_DIMENSION.md)。新入口必须显式选择 synapse/acdc 与 2d/3d；原生3D直接调用作者网络，2D为工程适配。旧 Synapse 单次、队列和测试脚本保留兼容历史权重。新 Synapse 默认固定轮数且不在训练时用12例选权重；历史TopN需显式 SYNAPSE_SELECTION=legacy。所有新入口尚需真实数据及GPU验收。

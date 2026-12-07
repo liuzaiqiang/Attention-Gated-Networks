@@ -4,7 +4,7 @@ import numpy as np
 from PIL import Image
 from utils.synapse_data import CLASSES
 
-def save_case(root,case,image,gt,pred,save_png=True):
+def save_case(root,case,image,gt,pred,save_png=True,class_names=CLASSES):
     path=Path(root)/case
     path.mkdir(exist_ok=False)
     # H5 没有经过核验的医学空间元数据，保留原始网格，不伪造 NIfTI spacing。
@@ -17,7 +17,7 @@ def save_case(root,case,image,gt,pred,save_png=True):
     from matplotlib.colors import CSS4_COLORS
     from segmentation_mask_overlay import overlay_masks
     names=["red","darkorange","yellow","forestgreen","blue","purple","magenta","cyan"]
-    cmap={k:CSS4_COLORS[k] for k in sorted(CSS4_COLORS) if k in names}
+    cmap={k:CSS4_COLORS[k] for k in sorted(CSS4_COLORS) if k in names[:len(class_names)]}
     for z,(im,g,p) in enumerate(zip(image,gt,pred)):
         stem=f"slice_{z:04d}"
         lo,hi=float(im.min()),float(im.max())
@@ -28,7 +28,7 @@ def save_case(root,case,image,gt,pred,save_png=True):
         for mask,suffix in ((g,"gt_overlay"),(p,"prediction_overlay")):
             fig=None
             try:
-                fig=overlay_masks(im,[mask==i for i in range(1,9)],labels=list(CLASSES),colors=cmap.copy(),mask_alpha=0.5)
+                fig=overlay_masks(im,[mask==i for i in range(1,len(class_names)+1)],labels=list(class_names),colors=cmap.copy(),mask_alpha=0.5)
                 fig.savefig(path/(stem+"_"+suffix+".png"),bbox_inches="tight",dpi=300)
             finally:
                 # 每张图释放所有当前进程的 figure，包含 overlay 内部失败时已创建的图。
